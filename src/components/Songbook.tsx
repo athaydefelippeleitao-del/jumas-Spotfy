@@ -1873,7 +1873,6 @@ export const Songbook: React.FC = () => {
                                 {url.includes('spotify.com') ? t('songbook.listenOnSpotify') : 
                                  (url.includes('youtube.com') || url.includes('youtu.be')) ? t('songbook.listenOnYouTube') : 
                                  t('songbook.listenMusic')}
-                                {recordings.length > 1 ? ` #${index + 1}` : ''}
                               </span>
                             </div>
                             <ExternalLink size={18} className="flex-shrink-0" />
