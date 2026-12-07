@@ -21,11 +21,34 @@ import { AddToPlaylistModal } from './AddToPlaylistModal';
 import { Toast, ToastType } from './Toast';
 import { Settings, User, ShieldCheck, Volume2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { renderSongContent, extractChords } from '../utils/chordParser';
+import { renderSongContent, extractChords, extractCustomChords } from '../utils/chordParser';
 import { ChordDiagrams } from './ChordDiagrams';
 import { SongCover } from './SongCover';
 import { fetchWithCache, loadFromCache, saveToCache } from '../hooks/useOfflineCache';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
+
+function groupSongLinks(song?: { videoUrl?: string; videoUrls?: string[] }) {
+  const recordings: string[] = [];
+  const documents: { url: string; type: 'pdf' | 'source' }[] = [];
+  const urls = song?.videoUrls?.length ? song.videoUrls : song?.videoUrl ? [song.videoUrl] : [];
+  for (const url of urls) {
+    let parsed: URL;
+    try {
+      parsed = new URL(url, window.location.origin);
+    } catch {
+      recordings.push(url);
+      continue;
+    }
+    if (parsed.pathname.toLowerCase().endsWith('.pdf')) {
+      documents.push({ url, type: 'pdf' });
+    } else if (parsed.hostname === 'alvarezroquebenjamin-ctrl.github.io' && parsed.pathname.startsWith('/cancionerobenja/')) {
+      documents.push({ url, type: 'source' });
+    } else {
+      recordings.push(url);
+    }
+  }
+  return { recordings, documents };
+}
 
 export const Songbook: React.FC = () => {
   const { t } = useTranslation();
@@ -563,6 +586,9 @@ export const Songbook: React.FC = () => {
   };
 
   const selectedSong = songs.find(s => s.id === selectedSongId);
+  const { recordings, documents } = groupSongLinks(selectedSong);
+  const chordContent = songTab === 'principal' ? selectedSong?.content :
+    songTab === 'simplified' ? selectedSong?.content_simplified : '';
   const activeSongbook = songbooks.find(sb => sb.id === activeSongbookId);
   const selectedArtist = selectedSong?.artistId ? artists.find(a => a.id === selectedSong?.artistId) : null;
   const selectedArtistProfile = artists.find(a => a.id === selectedArtistProfileId);
@@ -1826,10 +1852,9 @@ export const Songbook: React.FC = () => {
                     </button>
                   )}
                   
-                  {((selectedSong.videoUrls && selectedSong.videoUrls.length > 0) || selectedSong.videoUrl) && (
+                  {(recordings.length > 0 || documents.length > 0) && (
                     <div className="mb-8 flex flex-col gap-3">
-                      {selectedSong.videoUrls && selectedSong.videoUrls.length > 0 ? (
-                        selectedSong.videoUrls.map((url: string, index: number) => (
+                      {recordings.map((url, index) => (
                           <a 
                             key={index}
                             href={url} 
@@ -1848,36 +1873,23 @@ export const Songbook: React.FC = () => {
                                 {url.includes('spotify.com') ? t('songbook.listenOnSpotify') : 
                                  (url.includes('youtube.com') || url.includes('youtu.be')) ? t('songbook.listenOnYouTube') : 
                                  t('songbook.listenMusic')}
-                                {selectedSong.videoUrls.length > 1 ? ` #${index + 1}` : ''}
+                                {recordings.length > 1 ? ` #${index + 1}` : ''}
                               </span>
                               <span className="block text-xs opacity-70 truncate">{url}</span>
                             </div>
                             <ExternalLink size={18} className="flex-shrink-0" />
                           </a>
-                        ))
-                      ) : (
-                        <a 
-                          href={selectedSong.videoUrl} 
-                          target="_blank" 
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-3 p-3 bg-jumas-green/10 text-jumas-green rounded-2xl border border-jumas-green/20 hover:bg-jumas-green/20 transition-all font-bold overflow-hidden relative group"
-                        >
-                          <SongCover 
-                            song={selectedSong} 
-                            artist={selectedArtist} 
-                            className="w-12 h-12 rounded-xl flex-shrink-0 shadow-sm"
-                            iconSize={20}
-                          />
-                          <div className="flex-1 min-w-0">
-                            <span className="block text-sm">
-                              {selectedSong.videoUrl.includes('spotify.com') ? t('songbook.listenOnSpotify') : 
-                               (selectedSong.videoUrl.includes('youtube.com') || selectedSong.videoUrl.includes('youtu.be')) ? t('songbook.listenOnYouTube') : 
-                               t('songbook.listenMusic')}
-                            </span>
-                            <span className="block text-xs opacity-70 truncate">{selectedSong.videoUrl}</span>
-                          </div>
-                          <ExternalLink size={18} className="flex-shrink-0" />
-                        </a>
+                      ))}
+                      {documents.length > 0 && (
+                        <div className="flex flex-wrap gap-x-5 gap-y-2">
+                          {documents.map(({ url, type }, index) => (
+                            <a key={index} href={url} target="_blank" rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 py-1 text-sm font-medium text-text-secondary hover:text-jumas-green hover:underline">
+                              {type === 'pdf' ? <FileText size={16} /> : <ExternalLink size={15} />}
+                              {t(type === 'pdf' ? 'songbook.songPdf' : 'songbook.chordSource')}
+                            </a>
+                          ))}
+                        </div>
                       )}
                     </div>
                   )}
@@ -1920,11 +1932,8 @@ export const Songbook: React.FC = () => {
                   </div>
 
                   <ChordDiagrams 
-                    chords={extractChords(
-                      songTab === 'principal' ? selectedSong.content : 
-                      songTab === 'simplified' ? selectedSong.content_simplified : 
-                      ''
-                    )} 
+                    chords={extractChords(chordContent || '')}
+                    customChords={extractCustomChords(chordContent || '')}
 
                     highlightedChord={activeChord}
                   />

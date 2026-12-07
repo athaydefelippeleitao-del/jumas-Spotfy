@@ -14,7 +14,7 @@ interface ChordDiagramsProps {
   customChords?: Record<string, number[]>;
 }
 
-export const ChordDiagrams: React.FC<ChordDiagramsProps> = ({ chords, highlightedChord }) => {
+export const ChordDiagrams: React.FC<ChordDiagramsProps> = ({ chords, highlightedChord, customChords = {} }) => {
   const { t } = useTranslation();
   const [isVisible, setIsVisible] = useState(true);
 
@@ -39,6 +39,14 @@ export const ChordDiagrams: React.FC<ChordDiagramsProps> = ({ chords, highlighte
   };
 
   const getChordData = (chordName: string) => {
+    const customFrets = customChords[chordName];
+    if (customFrets) {
+      const fretted = customFrets.filter(fret => fret > 0);
+      const baseFret = Math.max(...fretted) > 4 ? Math.min(...fretted) : 1;
+      const frets = customFrets.map(fret => fret > 0 ? fret - baseFret + 1 : fret);
+      return { frets, baseFret };
+    }
+    if (chordName.endsWith('*')) return null;
     // Handle bass notes (e.g., C/G -> C)
     const baseChord = chordName.split('/')[0];
     
@@ -64,6 +72,7 @@ export const ChordDiagrams: React.FC<ChordDiagramsProps> = ({ chords, highlighte
       'maj': 'major',
       '7': '7',
       'm7': 'm7',
+      'm7(b5)': 'm7b5',
       'M7': 'maj7',
       'maj7': 'maj7',
       // Brazilian notation: 7M = major 7th (maj7)
