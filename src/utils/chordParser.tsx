@@ -14,27 +14,30 @@ const renderTextWithBold = (text: string) => {
   });
 };
 
-const CHORD = /^[A-G][#b]?(?:m|maj|min|dim|aug|add|°)?\d*M?(?:sus\d*)?[+°]?(?:\([^)]+\))?(?:\/[A-G][#b]?)?\*?$/;
-const SEPARATOR = /^(?:[\s|().,x-]+|\(x\d+\)|x\d+)$/i;
+const CHORD = /^[A-G][#b]?(?:maj|min|dim|aug|add|sus|semi°|[mM°ø\d+#b]|\([\w/+#°ø,-]+\)|\/(?:[A-G][#b]?m?|\d))*(?:-|\*)?$/;
+const SEPARATOR = /^(?:[\s|().,x/-]+|\(?(?:x\d+|\d+x)\)?|\(intro\.?\)|\(\d+[ªº]\.?\s+vez:\s*)$/i;
+const INTRO = /^(\s*(?:(?:Intro(?:dução)?|Intr)[.:]+|\(intro\))\s*)/i;
 const SOLFEGE: Record<string, string> = { do: 'C', re: 'D', mi: 'E', fa: 'F', sol: 'G', la: 'A', si: 'B' };
 
 export const extractCustomChords = (content: string): Record<string, number[]> => {
   const result: Record<string, number[]> = {};
   for (const line of (content || '').split('\n')) {
-    const match = line.replace(/<[^>]*>?/g, '').trim().match(/^([^:\s]+):\*?\s+([x\d-]+)$/i);
-    if (!match) continue;
-    const [, name, rawFrets] = match;
-    const pitches = rawFrets.includes('-') ? rawFrets.split('-') : [...rawFrets];
-    if (pitches.length !== 6 || !pitches.every(p => /^(?:x|\d+)$/i.test(p))) continue;
-    let alias = name;
-    if (!CHORD.test(name)) {
-      const normalized = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      alias = normalized.replace(/^(do|re|mi|fa|sol|la|si)/i, note => SOLFEGE[note.toLowerCase()]);
+    const clean = line.replace(/<[^>]*>?/g, '').replace(/\*\*/g, '');
+    // Printed fingering tables may include several chord/shape pairs on one row.
+    const pairs = clean.matchAll(/(?:^|\s)([^:=\s]+)(?::\*?\s*|\s*=\s*|\s+)([x\d-]{6,})(?=\s|$)/gi);
+    for (const [, name, rawFrets] of pairs) {
+      const pitches = rawFrets.includes('-') ? rawFrets.split('-') : [...rawFrets];
+      if (pitches.length !== 6 || !pitches.every(p => /^(?:x|\d+)$/i.test(p))) continue;
+      let alias = name;
+      if (!CHORD.test(name)) {
+        const normalized = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        alias = normalized.replace(/^(do|re|mi|fa|sol|la|si)/i, note => SOLFEGE[note.toLowerCase()]);
+      }
+      if (!CHORD.test(alias)) continue;
+      const positions = pitches.map(p => p.toLowerCase() === 'x' ? -1 : Number(p));
+      result[name] = positions;
+      result[alias] = positions;
     }
-    if (!CHORD.test(alias)) continue;
-    const positions = pitches.map(p => p.toLowerCase() === 'x' ? -1 : Number(p));
-    result[name] = positions;
-    result[alias] = positions;
   }
   return result;
 };
@@ -45,25 +48,46 @@ function parseChordLine(line: string): ChordPart[] | null {
   const key = line.match(/^(Tom:\s*)(.*)$/i);
   if (key) return [{ text: key[1] }, { text: key[2], chord: key[2].trim() }];
 
-  const section = line.match(/^(\[.*?\]\s*)/);
+  const section = line.match(/^(\[.*?\]\s*)/) || line.match(INTRO);
   const prefix = section?.[0] || '';
   const parts: ChordPart[] = prefix ? [{ text: prefix }] : [];
   let containsChord = false;
-  for (const token of line.slice(prefix.length).match(/\s+|\S+/g) || []) {
-    // A dash can introduce a passing chord (e.g. "Cm -Bm"). Keep its exact width.
+  const tokens = line.slice(prefix.length).match(/\(\d+[ªº]\.?\s+vez:\s*|\s+|\S+(?:[ \t]+\/[A-G][#b]?(?=\s|$))?/gi) || [];
+  for (const token of tokens) {
     const elements = CHORD.test(token) || SEPARATOR.test(token) ? [token] : token.split(/(-+)/).filter(Boolean);
     for (const text of elements) {
-      if (CHORD.test(text)) {
-        parts.push({ text, chord: text });
-        containsChord = true;
-      } else if (SEPARATOR.test(text)) {
+      if (SEPARATOR.test(text) || (text === 'e' && containsChord)) {
         parts.push({ text });
-      } else {
-        return null;
+        continue;
       }
+      // Parentheses may enclose passing chords or be part of the chord itself, e.g. C#m7(b5).
+      const opening = text.match(/^\(*/)?.[0] || '';
+      const bare = text.slice(opening.length);
+      let end = bare.length;
+      while (end > 0 && bare[end - 1] === ')' && !CHORD.test(bare.slice(0, end))) end--;
+      const label = bare.slice(0, end);
+      const chord = label.replace(/[ \t]+(?=\/)/g, '');
+      if (!CHORD.test(chord)) return null;
+      if (opening) parts.push({text: opening});
+      parts.push({text: label, chord});
+      if (end < bare.length) parts.push({text: bare.slice(end)});
+      containsChord = true;
     }
   }
   return containsChord ? parts : null;
+}
+
+function chordSections(line: string): { parts: ChordPart[]; bold?: boolean }[] | null {
+  if (line.includes('**')) {
+    const intro = line.match(INTRO)?.[0] || '';
+    const bold = line.slice(intro.length).match(/^\*\*(.+)\*\*$/);
+    if (!bold || (!intro && !INTRO.test(bold[1]))) return null;
+    const parts = parseChordLine(bold[1]);
+    if (!parts) return null;
+    return intro ? [{parts: [{text: intro}]}, {parts, bold: true}] : [{parts, bold: true}];
+  }
+  const parts = parseChordLine(line);
+  return parts ? [{parts}] : null;
 }
 
 export const renderSongContent = (content: string, isEditor = false, onChordClick?: (chord: string) => void) => {
@@ -72,13 +96,17 @@ export const renderSongContent = (content: string, isEditor = false, onChordClic
   const lines = content.split('\n');
   return lines.map((line, index) => {
     const clean = line.replace(/<[^>]*>?/g, '');
-    const parts = parseChordLine(clean);
+    const sections = chordSections(clean);
     return (
       <span key={index}>
-        {parts ? parts.map(({ text, chord }, i) => chord
-          ? <span key={i} className={chordClass} onClick={() => onChordClick?.(chord)}>{text}</span>
-          : text
-        ) : renderTextWithBold(clean)}
+        {sections ? sections.map(({parts, bold}, sectionIndex) => {
+          const labels = parts.map(({text, chord}, i) => chord
+            ? <span key={i} className={chordClass} onClick={() => onChordClick?.(chord)}>{text}</span>
+            : text);
+          return bold
+            ? <strong key={sectionIndex} className="font-bold">{labels}</strong>
+            : <React.Fragment key={sectionIndex}>{labels}</React.Fragment>;
+        }) : renderTextWithBold(clean)}
         {index < lines.length - 1 ? '\n' : ''}
       </span>
     );
@@ -88,9 +116,9 @@ export const renderSongContent = (content: string, isEditor = false, onChordClic
 export const extractChords = (content: string): string[] => {
   const chords = new Set<string>();
   for (const line of (content || '').split('\n')) {
-    const parts = parseChordLine(line.replace(/<[^>]*>?/g, ''));
-    for (const part of parts || []) {
-      if (part.chord) chords.add(part.chord);
+    const sections = chordSections(line.replace(/<[^>]*>?/g, ''));
+    for (const {parts} of sections || []) {
+      for (const part of parts) if (part.chord) chords.add(part.chord);
     }
   }
   return [...chords];

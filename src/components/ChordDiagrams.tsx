@@ -47,103 +47,34 @@ export const ChordDiagrams: React.FC<ChordDiagramsProps> = ({ chords, highlighte
       return { frets, baseFret };
     }
     if (chordName.endsWith('*')) return null;
-    // Handle bass notes (e.g., C/G -> C)
-    const baseChord = chordName.split('/')[0];
-    
-    // Basic normalization: C# -> Csharp, Bb -> Bflat
-    let key = baseChord.charAt(0).toUpperCase();
-    let suffix = baseChord.slice(1);
-    
-    // Handle sharps and flats
-    if (suffix.startsWith('#')) {
-      key += 'sharp';
-      suffix = suffix.slice(1);
-    } else if (suffix.startsWith('b')) {
-      key += 'flat';
-      suffix = suffix.slice(1);
-    }
-
-    // Map common suffixes to the ones in chords-db
-    const suffixMap: Record<string, string> = {
-      '': 'major',
-      'm': 'minor',
-      'M': 'major',
-      'min': 'minor',
-      'maj': 'major',
-      '7': '7',
-      'm7': 'm7',
-      'm7(b5)': 'm7b5',
-      'M7': 'maj7',
-      'maj7': 'maj7',
-      // Brazilian notation: 7M = major 7th (maj7)
-      '7M': 'maj7',
-      'm7M': 'mmaj7',
-      '7+': 'aug7',
-      '5+': 'aug',
-      '°': 'dim',
-      '9': '9',
-      'm9': 'm9',
-      'maj9': 'maj9',
-      '9M': 'maj9',
-      'add9': 'add9',
-      'sus4': 'sus4',
-      'sus2': 'sus2',
-      '7sus4': '7sus4',
-      'dim': 'dim',
-      'dim7': 'dim7',
-      'aug': 'aug',
-      '6': '6',
-      'm6': 'm6',
-      '6/9': '69',
-      '9sus4': '9sus4',
-      '11': '11',
-      '13': '13',
+    const match = chordName.match(/^([A-G])([#b]?)(.*?)(?:\/([A-G])([#b]?))?$/);
+    if (!match) return null;
+    const [, root, accidental, suffix, bass, bassAccidental] = match;
+    const pitch = (note: string, alteration: string) => {
+      const semitone: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+      return (semitone[note] + (alteration === '#' ? 1 : alteration === 'b' ? -1 : 0) + 12) % 12;
     };
-
-    // Enharmonic equivalents: chords-db uses Ab instead of Gsharp, etc.
-    const enharmonicMap: Record<string, string> = {
-      'Gsharp': 'Ab',
-      'Dsharp': 'Eb',
-      'Asharp': 'Bb',
-      'Esharp': 'F',
-      'Bsharp': 'C',
-      'Cflat': 'B',
-      'Fflat': 'E',
+    const keys = ['C', 'Csharp', 'D', 'Eb', 'E', 'F', 'Fsharp', 'G', 'Ab', 'A', 'Bb', 'B'];
+    const variations = (db.chords as Record<string, typeof db.chords.C>)[keys[pitch(root, accidental)]];
+    const aliases: Record<string, string> = {
+      '': 'major', M: 'major', maj: 'major', m: 'minor', min: 'minor', '-': 'minor',
+      '4': 'sus4', '7/4': '7sus4', '6/9': '69', '5+': 'aug',
+      '7M': 'maj7', 'M7': 'maj7', '7+': 'maj7', 'M7+': 'maj7', '7M(9)': 'maj9',
+      'm7M': 'mmaj7', '9M': 'maj9', '7+(b5)': 'maj7b5',
+      '°': 'dim', 'º': 'dim', 'ø': 'm7b5', 'semi°': 'm7b5', 'm7(b5)': 'm7b5',
+      'm7/5b': 'm7b5',
     };
-    const resolvedKey = enharmonicMap[key] || key;
-    const chordKey = (db.chords as any)[resolvedKey];
-    if (!chordKey) return null;
+    const wantedSuffix = aliases[suffix] ?? suffix;
+    const exact = variations.find(v => v.suffix === wantedSuffix);
+    if (!bass) return exact?.positions[0] ?? null;
 
-    // Try exact match first
-    let variation = chordKey.find((v: any) => v.suffix === suffix);
-    if (variation) return variation.positions[0];
-
-    // Try mapped suffix
-    const mappedSuffix = suffixMap[suffix];
-    if (mappedSuffix) {
-      variation = chordKey.find((v: any) => v.suffix === mappedSuffix);
-      if (variation) return variation.positions[0];
-    }
-
-    // Try minor mapping if it starts with m
-    if (suffix.startsWith('m') && !suffix.startsWith('maj')) {
-      const minorSuffix = 'minor' + suffix.slice(1);
-      variation = chordKey.find((v: any) => v.suffix === minorSuffix);
-      if (variation) return variation.positions[0];
-    }
-
-    // Try major mapping if it's empty or starts with maj
-    if (suffix === '' || suffix.startsWith('maj')) {
-      const majorSuffix = 'major' + (suffix.startsWith('maj') ? suffix.slice(3) : '');
-      variation = chordKey.find((v: any) => v.suffix === majorSuffix);
-      if (variation) return variation.positions[0];
-    }
-
-    // Last resort: try to find any variation that starts with the suffix
-    variation = chordKey.find((v: any) => v.suffix.startsWith(suffix) || suffix.startsWith(v.suffix));
-    if (variation) return variation.positions[0];
-
-    return null;
+    // A slash chord must sound the printed bass. A root-position shape would be misleading.
+    const bassPitch = pitch(bass, bassAccidental);
+    const matchingBass = (p: { midi: number[] }) => p.midi[0] % 12 === bassPitch;
+    const inversion = exact?.positions.find(matchingBass);
+    if (inversion) return inversion;
+    if (wantedSuffix !== 'major') return null;
+    return variations.find(v => v.suffix === '/' + bass + bassAccidental)?.positions.find(matchingBass) ?? null;
   };
 
   return (
