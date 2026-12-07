@@ -9,7 +9,7 @@ import { supabase } from '../lib/supabase';
 interface AddSongbookModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onAdd: (songbook: { id: string; name: string; image?: string; pdfUrl?: string }, songs?: ExtractedSong[]) => void;
+  onAdd: (songbook: { id: string; name: string; image?: string; pdfUrl?: string }, songs?: ExtractedSong[]) => Promise<void>;
   editData?: { id: string; name: string; image?: string; pdfUrl?: string } | null;
 }
 
@@ -25,6 +25,8 @@ export const AddSongbookModal: React.FC<AddSongbookModalProps> = ({ isOpen, onCl
   const [extractedSongs, setExtractedSongs] = useState<ExtractedSong[]>([]);
   
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const hasPdf = Boolean(pdfUrl || pdfFile);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
@@ -48,6 +50,7 @@ export const AddSongbookModal: React.FC<AddSongbookModalProps> = ({ isOpen, onCl
       setExtractedSongs([]);
     }
     setIsSubmitting(false);
+    setSubmitError('');
   }, [editData, isOpen]);
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -65,78 +68,68 @@ export const AddSongbookModal: React.FC<AddSongbookModalProps> = ({ isOpen, onCl
   const handlePdfChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.type !== 'application/pdf') {
-        alert(t('profile.error'));
+      e.target.value = '';
+      if (file.type !== 'application/pdf' && !(file.type === '' && /\.pdf$/i.test(file.name))) {
+        setSubmitError(t('songbook.choosePdfFile'));
         return;
       }
-      setPdfFile(file);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPdfUrl(reader.result as string);
-        setPdfName(file.name);
-        setExtractedSongs([]); // Reset extracted songs when PDF changes
-      };
-      reader.readAsDataURL(file);
+      setSubmitError('');
+      setPdfFile(file.type ? file : new File([file], file.name, { type: 'application/pdf' }));
+      setPdfUrl(undefined);
+      setPdfName(file.name);
+      setExtractedSongs([]);
     }
   };
 
   const handleProcessPdf = async () => {
-    if (!pdfUrl) return;
+    const temporaryUrl = pdfFile ? URL.createObjectURL(pdfFile) : undefined;
+    const source = temporaryUrl || pdfUrl;
+    if (!source) return;
     
     setIsProcessing(true);
     try {
-      const text = await extractTextFromPdf(pdfUrl);
+      const text = await extractTextFromPdf(source);
       const songs = await extractSongsFromText(text);
       setExtractedSongs(songs);
     } catch (error: any) {
       alert(error.message || t('profile.error'));
     } finally {
+      if (temporaryUrl) URL.revokeObjectURL(temporaryUrl);
       setIsProcessing(false);
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || isSubmitting) return;
+    if (!name.trim() || isSubmitting || isProcessing) return;
     
     setIsSubmitting(true);
+    setSubmitError('');
     try {
       let finalPdfUrl = pdfUrl;
       let finalImageUrl = image;
       
       if (pdfFile) {
-        const fileExt = pdfFile.name.split('.').pop();
-        const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 15)}.${fileExt}`;
-        
-        const { error: uploadError } = await supabase.storage
-          .from('pdfs')
-          .upload(fileName, pdfFile);
-          
-        if (uploadError) {
-          console.error('Upload PDF error:', uploadError);
-          alert('Erro ao enviar o PDF. Verifique se o bucket "pdfs" existe e é público no Supabase.');
-          setIsSubmitting(false);
-          return;
+        const response = await fetch('/api/songbooks/pdf-upload', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
+        if (response.status === 401 || response.status === 403) {
+          throw new Error(t('songbook.pdfUploadAuth'));
         }
-        
-        const { data } = supabase.storage
-          .from('pdfs')
-          .getPublicUrl(fileName);
-          
-        finalPdfUrl = data.publicUrl;
-      } else if (finalPdfUrl && finalPdfUrl.startsWith('data:')) {
-        try {
-          const res = await fetch(finalPdfUrl);
-          const blob = await res.blob();
-          const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 15)}.pdf`;
-          const { error: uploadError } = await supabase.storage.from('pdfs').upload(fileName, blob);
-          if (!uploadError) {
-            const { data } = supabase.storage.from('pdfs').getPublicUrl(fileName);
-            finalPdfUrl = data.publicUrl;
-          }
-        } catch (e) {
-          console.error('Migration upload PDF error:', e);
-        }
+        if (!response.ok) throw new Error(t('songbook.pdfUploadRetry'));
+        const signed = await response.json().catch(() => null);
+        if (!signed?.path || !signed.token || !signed.publicUrl) throw new Error(t('songbook.pdfUploadRetry'));
+        const { error } = await supabase.storage.from('pdfs').uploadToSignedUrl(
+          signed.path, signed.token, pdfFile, { contentType: 'application/pdf' }
+        );
+        if (error) throw new Error(t('songbook.pdfUploadRetry'));
+        // Keep the uploaded URL if saving the songbook fails and the user retries.
+        finalPdfUrl = signed.publicUrl;
+        setPdfUrl(finalPdfUrl);
+        setPdfFile(undefined);
       }
       
       if (imageFile) {
@@ -190,7 +183,7 @@ export const AddSongbookModal: React.FC<AddSongbookModalProps> = ({ isOpen, onCl
       setExtractedSongs([]);
       onClose();
     } catch (error) {
-      console.error('Error in handleSubmit:', error);
+      setSubmitError(error instanceof Error && !(error instanceof TypeError) ? error.message : t('songbook.saveRetry'));
     } finally {
       setIsSubmitting(false);
     }
@@ -204,7 +197,7 @@ export const AddSongbookModal: React.FC<AddSongbookModalProps> = ({ isOpen, onCl
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={onClose}
+            onClick={isSubmitting || isProcessing ? undefined : onClose}
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
           />
           
@@ -220,6 +213,7 @@ export const AddSongbookModal: React.FC<AddSongbookModalProps> = ({ isOpen, onCl
               </h2>
               <button 
                 onClick={onClose} 
+                disabled={isSubmitting || isProcessing}
                 className="p-2 text-text-secondary hover:text-text-primary hover:bg-bg-secondary rounded-full transition-colors"
               >
                 <X size={20} />
@@ -247,6 +241,7 @@ export const AddSongbookModal: React.FC<AddSongbookModalProps> = ({ isOpen, onCl
                 <input 
                   type="file" 
                   ref={fileInputRef} 
+                  disabled={isSubmitting}
                   onChange={handleImageChange} 
                   accept="image/*" 
                   className="hidden" 
@@ -254,6 +249,7 @@ export const AddSongbookModal: React.FC<AddSongbookModalProps> = ({ isOpen, onCl
                 {image && (
                   <button 
                     type="button" 
+                    disabled={isSubmitting}
                     onClick={() => {
                       setImage(undefined);
                       setImageFile(undefined);
@@ -270,6 +266,7 @@ export const AddSongbookModal: React.FC<AddSongbookModalProps> = ({ isOpen, onCl
                 <input 
                   type="text" 
                   value={name} 
+                  disabled={isSubmitting}
                   onChange={e => setName(e.target.value)} 
                   className="w-full bg-bg-secondary border border-border-color text-text-primary rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-jumas-green/50 focus:border-jumas-green transition-all" 
                   placeholder={t('songbook.placeholderSongbookName')} 
@@ -282,22 +279,23 @@ export const AddSongbookModal: React.FC<AddSongbookModalProps> = ({ isOpen, onCl
                 <label className="block text-sm font-medium text-text-secondary mb-1.5">{t('songbook.attachPdf')}</label>
                 <div 
                   onClick={() => pdfInputRef.current?.click()}
-                  className={`w-full p-4 bg-bg-secondary border-2 border-dashed rounded-xl cursor-pointer transition-all flex items-center gap-3 ${pdfUrl ? 'border-jumas-green bg-jumas-green/5' : 'border-border-color hover:border-jumas-green'}`}
+                  className={`w-full p-4 bg-bg-secondary border-2 border-dashed rounded-xl cursor-pointer transition-all flex items-center gap-3 ${hasPdf ? 'border-jumas-green bg-jumas-green/5' : 'border-border-color hover:border-jumas-green'}`}
                 >
-                  <div className={`p-2 rounded-lg ${pdfUrl ? 'bg-jumas-green text-white' : 'bg-bg-elevated text-text-secondary'}`}>
+                  <div className={`p-2 rounded-lg ${hasPdf ? 'bg-jumas-green text-white' : 'bg-bg-elevated text-text-secondary'}`}>
                     <FileText size={20} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className={`text-sm font-bold truncate ${pdfUrl ? 'text-jumas-green' : 'text-text-primary'}`}>
+                    <p className={`text-sm font-bold truncate ${hasPdf ? 'text-jumas-green' : 'text-text-primary'}`}>
                       {pdfName || t('songbook.selectPdf')}
                     </p>
                     <p className="text-[10px] text-text-secondary uppercase tracking-widest font-medium">
-                      {pdfUrl ? t('songbook.pdfAttached') : t('songbook.maxSize')}
+                      {hasPdf ? t('songbook.pdfAttached') : t('songbook.maxSize')}
                     </p>
                   </div>
-                  {pdfUrl && (
+                  {hasPdf && (
                     <button 
                       type="button"
+                      disabled={isSubmitting || isProcessing}
                       onClick={(e) => {
                         e.stopPropagation();
                         setPdfUrl(undefined);
@@ -314,13 +312,14 @@ export const AddSongbookModal: React.FC<AddSongbookModalProps> = ({ isOpen, onCl
                 <input 
                   type="file" 
                   ref={pdfInputRef} 
+                  disabled={isSubmitting || isProcessing}
                   onChange={handlePdfChange} 
                   accept="application/pdf" 
                   className="hidden" 
                 />
               </div>
 
-              {pdfUrl && !editData && (
+              {hasPdf && !editData && (
                 <div className="bg-bg-secondary/50 rounded-xl p-4 border border-border-color">
                   <div className="flex items-start gap-3">
                     <div className="p-2 bg-jumas-green/10 text-jumas-green rounded-lg">
@@ -334,7 +333,7 @@ export const AddSongbookModal: React.FC<AddSongbookModalProps> = ({ isOpen, onCl
                       <button
                         type="button"
                         onClick={handleProcessPdf}
-                        disabled={isProcessing}
+                        disabled={isProcessing || isSubmitting}
                         className="w-full py-2 bg-bg-elevated border border-border-color hover:border-jumas-green hover:text-jumas-green text-text-primary rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {isProcessing ? (
@@ -354,17 +353,19 @@ export const AddSongbookModal: React.FC<AddSongbookModalProps> = ({ isOpen, onCl
                 </div>
               )}
 
+              {submitError && <p role="alert" className="text-sm text-red-500">{submitError}</p>}
               <div className="flex justify-end gap-3 pt-4 border-t border-border-color mt-2">
                 <button 
                   type="button" 
                   onClick={onClose} 
+                  disabled={isSubmitting || isProcessing}
                   className="px-5 py-2.5 text-text-secondary hover:text-text-primary hover:bg-bg-secondary rounded-xl transition-colors font-medium"
                 >
                   {t('common.cancel')}
                 </button>
                 <button 
                   type="submit" 
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || isProcessing}
                   className="px-6 py-2.5 bg-jumas-green text-white rounded-xl hover:bg-green-700 transition-colors font-medium shadow-md shadow-jumas-green/20 flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
                 >
                   {isSubmitting ? (

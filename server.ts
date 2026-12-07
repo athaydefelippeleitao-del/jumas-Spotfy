@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import cookieParser from "cookie-parser";
 import dotenv from "dotenv";
+import { randomUUID } from "node:crypto";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -386,6 +387,27 @@ const PORT = 3000;
       res.status(500).json({ error: "Erro ao buscar cancioneiros" });
     }
   });
+
+  app.post(
+    "/api/songbooks/pdf-upload",
+    (_req, res, next) => {
+      res.set("Cache-Control", "no-store");
+      next();
+    },
+    isAdmin,
+    async (_req, res) => {
+      try {
+        const pdfs = supabase.storage.from("pdfs");
+        const objectPath = `songbooks/${randomUUID()}.pdf`;
+        const { data, error } = await pdfs.createSignedUploadUrl(objectPath);
+        if (error) throw error;
+        const { publicUrl } = pdfs.getPublicUrl(objectPath).data;
+        res.json({ path: objectPath, token: data.token, publicUrl });
+      } catch {
+        res.status(502).json({ error: "Não foi possível preparar o envio do PDF." });
+      }
+    }
+  );
 
   app.post("/api/songbooks", isAdmin, async (req, res) => {
     const { name, image, pdfUrl } = req.body;

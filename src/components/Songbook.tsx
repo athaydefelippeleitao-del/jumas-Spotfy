@@ -314,20 +314,24 @@ export const Songbook: React.FC = () => {
   }, [activeSongbookId, isListsActive, songs]);
 
   const handleAddOrEditSongbook = async (newSongbook: { id: string; name: string; image?: string; pdfUrl?: string }, importedSongs?: any[]) => {
-    console.log('Handling songbook:', newSongbook, 'Imported songs count:', importedSongs?.length);
+    let bookCreated = false;
     try {
       if (songbookToEdit) {
         const res = await fetch(`/api/songbooks/${newSongbook.id}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(newSongbook)
+          body: JSON.stringify({
+            ...newSongbook,
+            // Unchanged attachments may be large legacy data URLs. Leave them in place.
+            pdfUrl: newSongbook.pdfUrl === songbookToEdit.pdfUrl ? undefined : newSongbook.pdfUrl ?? null
+          })
         });
         if (res.ok) {
           setSongbooks(prev => prev.map(sb => sb.id === newSongbook.id ? newSongbook : sb));
           alert('Cancioneiro atualizado com sucesso!');
         } else {
-          const data = await res.json();
-          alert(data.error || 'Erro ao atualizar cancioneiro');
+          const data = await res.json().catch(() => null);
+          throw new Error(data?.error || t('songbook.saveRetry'));
         }
       } else {
         const res = await fetch('/api/songbooks', {
@@ -336,6 +340,7 @@ export const Songbook: React.FC = () => {
           body: JSON.stringify(newSongbook)
         });
         if (res.ok) {
+          bookCreated = true;
           const data = await res.json();
           const createdSb = { ...data.songbook, id: data.songbook.id.toString() };
           setSongbooks(prev => [...prev, createdSb]);
@@ -353,11 +358,12 @@ export const Songbook: React.FC = () => {
           
           if (importedSongs && importedSongs.length > 0) {
             for (const s of importedSongs) {
-              await fetch('/api/songs', {
+              const imported = await fetch('/api/songs', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ ...s, songbookId: createdSb.id })
               });
+              if (!imported.ok) throw new Error(t('songbook.importIncomplete'));
             }
             // Refresh songs
             const songRes = await fetch('/api/songs');
@@ -375,12 +381,14 @@ export const Songbook: React.FC = () => {
           }
           alert('Cancioneiro criado com sucesso!');
         } else {
-          const text = await res.text(); try { const data = JSON.parse(text); alert(data.error || 'Erro ao criar cancioneiro'); } catch(e) { alert('Vercel Error HTML: ' + text.substring(0, 100)); }
+          const data = await res.json().catch(() => null);
+          throw new Error(data?.error || t('songbook.saveRetry'));
         }
       }
     } catch (error) {
-      console.error('Failed to handle songbook', error);
-      alert('Erro de conexão: ' + (error.message || JSON.stringify(error)));
+      if (!bookCreated) throw error;
+      // The book already exists. Retrying creation could add it a second time.
+      alert(t('songbook.importIncomplete'));
     }
     
     setSongbookToEdit(null);

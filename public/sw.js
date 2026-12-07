@@ -57,13 +57,14 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   const isCacheableApi = CACHEABLE_APIS.some((api) => url.pathname.startsWith(api));
-  const isStaticAsset = url.pathname.match(/\.(js|css|png|jpg|jpeg|svg|ico|woff|woff2|ttf)$/) ||
-    url.pathname === '/' ||
-    url.pathname === '/index.html';
+  const isAppShell = url.pathname === '/' || url.pathname === '/index.html';
+  const isStaticAsset = url.pathname.match(/\.(js|css|png|jpg|jpeg|svg|ico|woff|woff2|ttf)$/);
 
   if (isCacheableApi) {
     // API: Network-first com fallback para cache
     event.respondWith(networkFirstApi(request));
+  } else if (isAppShell) {
+    event.respondWith(currentAppShell(request));
   } else if (isStaticAsset) {
     // Assets estáticos: Cache-first
     event.respondWith(cacheFirstStatic(request));
@@ -72,6 +73,21 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(networkWithSpaFallback(request));
   }
 });
+
+// O HTML aponta para os arquivos da versão atual. Mantenha uma cópia para uso offline.
+async function currentAppShell(request) {
+  const cache = await caches.open(STATIC_CACHE);
+  let response;
+  try {
+    response = await fetch(request);
+  } catch {
+    return (await cache.match('/index.html')) || new Response('Offline', { status: 503 });
+  }
+  if (response.ok && response.headers.get('content-type')?.includes('text/html')) {
+    await cache.put('/index.html', response.clone()).catch(() => {});
+  }
+  return response;
+}
 
 // ─── Estratégia: Network-first para APIs ─────────────────────────────────
 async function networkFirstApi(request) {
