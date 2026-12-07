@@ -1875,7 +1875,6 @@ export const Songbook: React.FC = () => {
                                  t('songbook.listenMusic')}
                                 {recordings.length > 1 ? ` #${index + 1}` : ''}
                               </span>
-                              <span className="block text-xs opacity-70 truncate">{url}</span>
                             </div>
                             <ExternalLink size={18} className="flex-shrink-0" />
                           </a>
