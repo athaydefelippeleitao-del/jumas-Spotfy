@@ -1,5 +1,11 @@
 import React from 'react';
 
+const renderItalics = (text: string) => {
+  if (!text.includes('_')) return text;
+  return text.split(/(?<![\p{L}\p{N}_])_([^_\n]+)_(?![\p{L}\p{N}_])/u)
+    .map((part, i) => i % 2 ? <em key={i}>{part}</em> : part);
+};
+
 const renderTextWithBold = (text: string) => {
   if (!text) return text;
   // In a fingering legend the stars are part of the printed chord name.
@@ -7,19 +13,19 @@ const renderTextWithBold = (text: string) => {
   const parts = text.split(/(\*\*.*?\*\*|\*.*?\*)/g);
   return parts.map((part, i) => {
     if (part.startsWith('**') && part.endsWith('**')) {
-      return <strong key={i} className="font-bold">{part.slice(2, -2)}</strong>;
+      return <strong key={i} className="font-bold">{renderItalics(part.slice(2, -2))}</strong>;
     }
     if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-      return <strong key={i} className="font-bold">{part.slice(1, -1)}</strong>;
+      return <strong key={i} className="font-bold">{renderItalics(part.slice(1, -1))}</strong>;
     }
-    return <span key={i}>{part}</span>;
+    return <span key={i}>{renderItalics(part)}</span>;
   });
 };
 
-const CHORD = /^[A-G][#b]?(?:d7|(?:maj|min|dim|aug|add|sus|semi°|[mM°ø\d+#b]|\([\w/+#°ø,-]+\)|\/(?:[A-G][#b]?m?|\d))*)(?:-|\*{1,2})?$/;
+const CHORD = /^[A-G][#b]?(?:d7?|mag7|(?:maj|min|dim|aug|add|sus|semi°|[mM°ø\d+#b]|\([\w/+#°ø,-]+\)|\/(?:[A-G][#b]?m?|\d))*)(?:-|\*{1,2})?$/;
 const printedLowerCaseChord = (name: string) => /^[a-g]/.test(name) && CHORD.test(name[0].toUpperCase() + name.slice(1));
-const SEPARATOR = /^(?:[\s|().,x/-]+|\/:|:\/|\(?(?:x\d+|\d+x)\)?|\(intro\.?\)|\(\d+[ªº]\.?\s+vez:\s*)$/i;
-const INTRO = /^(\s*(?:(?:Intro(?:dução)?|Intr)[.:]+|\(intro\))\s*)/i;
+const SEPARATOR = /^(?:[\s|().,x/–-]+|\/+:+|:+\/+|\(?(?:x\d+|\d+x)\)?|\(intro\.?\)|\(\d+[ªº]\.?\s+vez:\s*)$/i;
+const INTRO = /^(\s*(?:(?:Intro(?:dução)?|Intr)(?:[.:]+|(?=\s*\())|\(intro\))\s*)/i;
 const SOLFEGE: Record<string, string> = { do: 'C', re: 'D', mi: 'E', fa: 'F', sol: 'G', la: 'A', si: 'B' };
 
 export type Fingerings = Record<string, (number | null)[]>;
@@ -63,13 +69,13 @@ function parseChordLine(line: string, fingerings: Fingerings): ChordPart[] | nul
   const prefix = section?.[0] || '';
   const parts: ChordPart[] = prefix ? [{ text: prefix }] : [];
   let containsChord = false;
-  const tokens = line.slice(prefix.length).match(/Intro[ \t]+\(Final[ \t]+(?=[A-G][^\s()]*\))|\(\d+[ªº]\.?\s+vez:\s*|\s+|\S+(?:[ \t]+\/[A-G][#b]?(?=\s|$))?/gi) || [];
+  const tokens = line.slice(prefix.length).match(/Intro[ \t]+\(Final[ \t]+(?=[A-G][^\s()]*\))|[–-][ \t]+en[ \t]+(?=[A-G][#b]?\))|\(\d+[ªº]\.?\s+vez:\s*|\s+|\S+(?:[ \t]+\/[A-G][#b]?(?=\s|$))?/gi) || [];
   for (const token of tokens) {
-    if (containsChord && /^Intro[ \t]+\(Final[ \t]+$/i.test(token)) {
+    if (containsChord && /^(?:Intro(?:[ \t]+\(Final[ \t]+)?|[–-][ \t]+en[ \t]+)$/i.test(token)) {
       parts.push({ text: token });
       continue;
     }
-    const elements = isChord(token) || SEPARATOR.test(token) ? [token] : token.split(/(\/:|:\/|-+)/).filter(Boolean);
+    const elements = isChord(token) || SEPARATOR.test(token) ? [token] : token.split(/(\/+:+|:+\/+|[-–]+)/).filter(Boolean);
     for (const text of elements) {
       if (SEPARATOR.test(text) || (containsChord && !isChord(text) && (text === 'e' || text === 'r'))) {
         parts.push({ text });
