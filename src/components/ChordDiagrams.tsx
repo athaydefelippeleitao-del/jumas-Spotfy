@@ -7,11 +7,12 @@ const Chord = (ReactChords as any).default || ReactChords;
 import guitarDb from '@tombatossals/chords-db/lib/guitar.json';
 import { ChevronLeft, ChevronRight, Guitar, Music, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import type { Fingerings } from '../utils/chordParser';
 
 interface ChordDiagramsProps {
   chords: string[];
   highlightedChord?: string | null;
-  customChords?: Record<string, number[]>;
+  customChords?: Fingerings;
 }
 
 export const ChordDiagrams: React.FC<ChordDiagramsProps> = ({ chords, highlightedChord, customChords = {} }) => {
@@ -41,9 +42,13 @@ export const ChordDiagrams: React.FC<ChordDiagramsProps> = ({ chords, highlighte
   const getChordData = (chordName: string) => {
     const customFrets = customChords[chordName];
     if (customFrets) {
-      const fretted = customFrets.filter(fret => fret > 0);
+      const fretted = customFrets.filter((fret): fret is number => fret !== null && fret > 0);
       const baseFret = Math.max(...fretted) > 4 ? Math.min(...fretted) : 1;
-      const frets = customFrets.map(fret => fret > 0 ? fret - baseFret + 1 : fret);
+      // react-chords draws one mark per array entry. An empty slot leaves that string unmarked.
+      const frets = new Array<number>(customFrets.length);
+      customFrets.forEach((fret, stringIndex) => {
+        if (fret !== null) frets[stringIndex] = fret > 0 ? fret - baseFret + 1 : fret;
+      });
       return { frets, baseFret };
     }
     if (chordName.endsWith('*')) return null;

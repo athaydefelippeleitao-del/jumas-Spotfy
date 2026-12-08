@@ -3,7 +3,7 @@ import React from 'react';
 const renderTextWithBold = (text: string) => {
   if (!text) return text;
   // In a fingering legend the stars are part of the printed chord name.
-  if (/(?:^|\s)[A-G][^:\s]*\*\*:\s*[x\d-]{6,}(?=\s|$)/i.test(text)) return text;
+  if (/(?:^|\s)[A-G][^:\s]*\*\*:\s*[x?\d-]{6,}(?=\s|$)/i.test(text)) return text;
   const parts = text.split(/(\*\*.*?\*\*|\*.*?\*)/g);
   return parts.map((part, i) => {
     if (part.startsWith('**') && part.endsWith('**')) {
@@ -17,29 +17,33 @@ const renderTextWithBold = (text: string) => {
 };
 
 const CHORD = /^[A-G][#b]?(?:maj|min|dim|aug|add|sus|semi°|[mM°ø\d+#b]|\([\w/+#°ø,-]+\)|\/(?:[A-G][#b]?m?|\d))*(?:-|\*{1,2})?$/;
+const printedLowerCaseChord = (name: string) => /^[a-g]/.test(name) && CHORD.test(name[0].toUpperCase() + name.slice(1));
 const SEPARATOR = /^(?:[\s|().,x/-]+|\(?(?:x\d+|\d+x)\)?|\(intro\.?\)|\(\d+[ªº]\.?\s+vez:\s*)$/i;
 const INTRO = /^(\s*(?:(?:Intro(?:dução)?|Intr)[.:]+|\(intro\))\s*)/i;
 const SOLFEGE: Record<string, string> = { do: 'C', re: 'D', mi: 'E', fa: 'F', sol: 'G', la: 'A', si: 'B' };
 
-export const extractCustomChords = (content: string): Record<string, number[]> => {
-  const result: Record<string, number[]> = {};
+export type Fingerings = Record<string, (number | null)[]>;
+
+export const extractCustomChords = (content: string): Fingerings => {
+  const result: Fingerings = {};
   for (const line of (content || '').split('\n')) {
     // Unwrap bold legend entries while keeping suffixes such as A** distinct from A*.
     const clean = line.replace(/<[^>]*>?/g, '')
       .replace(/(^|\s)\*\*(\S.*?)\*\*(?=\s|$)/g, '$1$2')
       .replace(/(^|\s)\*\*([^\s:]+?)\*\*(?=[:=])/g, '$1$2');
     // Printed fingering tables may include several chord/shape pairs on one row.
-    const pairs = clean.matchAll(/(?:^|\s)([^:=\s]+)(?::\*?\s*|\s*=\s*|\s+)([x\d-]{6,})(?=\s|$)/gi);
+    const pairs = clean.matchAll(/(?:^|\s)([^:=\s]+)(?::\*?\s*|\s*=\s*|\s+)([x?\d-]{6,})(?=\s|$)/gi);
     for (const [, name, rawFrets] of pairs) {
       const pitches = rawFrets.includes('-') ? rawFrets.split('-') : [...rawFrets];
-      if (pitches.length !== 6 || !pitches.every(p => /^(?:x|\d+)$/i.test(p))) continue;
+      if (pitches.length !== 6 || !pitches.every(p => /^(?:[x?]|\d+)$/i.test(p))) continue;
       let alias = name;
       if (!CHORD.test(name)) {
         const normalized = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         alias = normalized.replace(/^(do|re|mi|fa|sol|la|si)/i, note => SOLFEGE[note.toLowerCase()]);
       }
-      if (!CHORD.test(alias)) continue;
-      const positions = pitches.map(p => p.toLowerCase() === 'x' ? -1 : Number(p));
+      // Keep a score's lower-case chord label distinct from the corresponding upper-case chord.
+      if (!CHORD.test(alias) && !printedLowerCaseChord(alias)) continue;
+      const positions = pitches.map(p => p === '?' ? null : p.toLowerCase() === 'x' ? -1 : Number(p));
       result[name] = positions;
       result[alias] = positions;
     }
@@ -49,7 +53,9 @@ export const extractCustomChords = (content: string): Record<string, number[]> =
 
 type ChordPart = { text: string; chord?: string };
 
-function parseChordLine(line: string): ChordPart[] | null {
+function parseChordLine(line: string, fingerings: Fingerings): ChordPart[] | null {
+  const isChord = (label: string) => CHORD.test(label) ||
+    (printedLowerCaseChord(label) && Object.prototype.hasOwnProperty.call(fingerings, label));
   const key = line.match(/^(Tom:\s*)(.*)$/i);
   if (key) return [{ text: key[1] }, { text: key[2], chord: key[2].trim() }];
 
@@ -59,9 +65,9 @@ function parseChordLine(line: string): ChordPart[] | null {
   let containsChord = false;
   const tokens = line.slice(prefix.length).match(/\(\d+[ªº]\.?\s+vez:\s*|\s+|\S+(?:[ \t]+\/[A-G][#b]?(?=\s|$))?/gi) || [];
   for (const token of tokens) {
-    const elements = CHORD.test(token) || SEPARATOR.test(token) ? [token] : token.split(/(-+)/).filter(Boolean);
+    const elements = isChord(token) || SEPARATOR.test(token) ? [token] : token.split(/(-+)/).filter(Boolean);
     for (const text of elements) {
-      if (SEPARATOR.test(text) || (containsChord && (text === 'e' || text === 'r'))) {
+      if (SEPARATOR.test(text) || (containsChord && !isChord(text) && (text === 'e' || text === 'r'))) {
         parts.push({ text });
         continue;
       }
@@ -69,10 +75,10 @@ function parseChordLine(line: string): ChordPart[] | null {
       const opening = text.match(/^\(*/)?.[0] || '';
       const bare = text.slice(opening.length);
       let end = bare.length;
-      while (end > 0 && bare[end - 1] === ')' && !CHORD.test(bare.slice(0, end))) end--;
+      while (end > 0 && bare[end - 1] === ')' && !isChord(bare.slice(0, end))) end--;
       const label = bare.slice(0, end);
       const chord = label.replace(/[ \t]+(?=\/)/g, '');
-      if (!CHORD.test(chord)) return null;
+      if (!isChord(chord)) return null;
       if (opening) parts.push({text: opening});
       parts.push({text: label, chord});
       if (end < bare.length) parts.push({text: bare.slice(end)});
@@ -82,18 +88,18 @@ function parseChordLine(line: string): ChordPart[] | null {
   return containsChord ? parts : null;
 }
 
-function chordSections(line: string): { parts: ChordPart[]; bold?: boolean }[] | null {
+function chordSections(line: string, fingerings: Fingerings): { parts: ChordPart[]; bold?: boolean }[] | null {
   if (line.includes('**')) {
     const intro = line.match(INTRO)?.[0] || '';
     const bold = line.slice(intro.length).match(/^\*\*(.+)\*\*$/);
     if (bold) {
       if (!intro && !INTRO.test(bold[1])) return null;
-      const parts = parseChordLine(bold[1]);
+      const parts = parseChordLine(bold[1], fingerings);
       if (!parts) return null;
       return intro ? [{parts: [{text: intro}]}, {parts, bold: true}] : [{parts, bold: true}];
     }
   }
-  const parts = parseChordLine(line);
+  const parts = parseChordLine(line, fingerings);
   return parts ? [{parts}] : null;
 }
 
@@ -101,9 +107,10 @@ export const renderSongContent = (content: string, isEditor = false, onChordClic
   if (!content) return null;
   const chordClass = isEditor ? 'text-[#F27D26]' : 'text-[#F27D26] font-bold cursor-pointer hover:underline';
   const lines = content.split('\n');
+  const fingerings = extractCustomChords(content);
   return lines.map((line, index) => {
     const clean = line.replace(/<[^>]*>?/g, '');
-    const sections = chordSections(clean);
+    const sections = chordSections(clean, fingerings);
     return (
       <span key={index}>
         {sections ? sections.map(({parts, bold}, sectionIndex) => {
@@ -122,8 +129,9 @@ export const renderSongContent = (content: string, isEditor = false, onChordClic
 
 export const extractChords = (content: string): string[] => {
   const chords = new Set<string>();
+  const fingerings = extractCustomChords(content);
   for (const line of (content || '').split('\n')) {
-    const sections = chordSections(line.replace(/<[^>]*>?/g, ''));
+    const sections = chordSections(line.replace(/<[^>]*>?/g, ''), fingerings);
     for (const {parts} of sections || []) {
       for (const part of parts) if (part.chord) chords.add(part.chord);
     }
