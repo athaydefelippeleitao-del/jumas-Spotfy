@@ -81,6 +81,7 @@ export const ChordDiagrams: React.FC<ChordDiagramsProps> = ({ chords, highlighte
     if (wantedSuffix !== 'major') return null;
     return variations.find(v => v.suffix === '/' + bass + bassAccidental)?.positions.find(matchingBass) ?? null;
   };
+  const missingDiagram = highlightedChord && chords.includes(highlightedChord) && !getChordData(highlightedChord);
 
   return (
     <div className="mt-4 mb-6">
@@ -138,12 +139,17 @@ export const ChordDiagrams: React.FC<ChordDiagramsProps> = ({ chords, highlighte
                   </div>
                 );
               })}
-              {chords.length > 0 && chords.every(c => !getChordData(c)) && (
+              {!missingDiagram && chords.every(c => !getChordData(c)) && (
                 <p className="text-xs text-text-secondary italic w-full text-center py-4">
                   {t('songbook.noDiagrams')}
                 </p>
               )}
             </div>
+            {missingDiagram && (
+              <p role="status" className="px-2 pt-2 text-xs text-text-secondary">
+                {t('songbook.noDiagramForChord', { chord: highlightedChord })}
+              </p>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

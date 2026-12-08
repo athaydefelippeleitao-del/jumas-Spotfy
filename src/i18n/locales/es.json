@@ -197,6 +197,7 @@
     "hide": "Ocultar",
     "show": "Mostrar",
     "noDiagrams": "No hay diagramas disponibles para los acordes de esta canción.",
+    "noDiagramForChord": "No hay diagrama para {{chord}}.",
     "removeFromFavorites": "Eliminar de favoritos",
     "addToFavorites": "Añadir a favoritos",
     "deleteSong": "Eliminar cifrado",

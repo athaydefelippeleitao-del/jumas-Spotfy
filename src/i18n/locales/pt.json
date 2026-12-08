@@ -173,6 +173,7 @@
     "hide": "Esconder",
     "show": "Mostrar",
     "noDiagrams": "Diagramas não disponíveis para os acordes desta música.",
+    "noDiagramForChord": "Sem diagrama para {{chord}}.",
     "autoScroll": "Auto-rolagem",
     "scrollActive": "Ativa",
     "scrollPaused": "Pausada",

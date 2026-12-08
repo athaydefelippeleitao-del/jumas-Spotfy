@@ -16,7 +16,7 @@ const renderTextWithBold = (text: string) => {
   });
 };
 
-const CHORD = /^[A-G][#b]?(?:maj|min|dim|aug|add|sus|semi°|[mM°ø\d+#b]|\([\w/+#°ø,-]+\)|\/(?:[A-G][#b]?m?|\d))*(?:-|\*{1,2})?$/;
+const CHORD = /^[A-G][#b]?(?:d7|(?:maj|min|dim|aug|add|sus|semi°|[mM°ø\d+#b]|\([\w/+#°ø,-]+\)|\/(?:[A-G][#b]?m?|\d))*)(?:-|\*{1,2})?$/;
 const printedLowerCaseChord = (name: string) => /^[a-g]/.test(name) && CHORD.test(name[0].toUpperCase() + name.slice(1));
 const SEPARATOR = /^(?:[\s|().,x/-]+|\(?(?:x\d+|\d+x)\)?|\(intro\.?\)|\(\d+[ªº]\.?\s+vez:\s*)$/i;
 const INTRO = /^(\s*(?:(?:Intro(?:dução)?|Intr)[.:]+|\(intro\))\s*)/i;
@@ -63,8 +63,12 @@ function parseChordLine(line: string, fingerings: Fingerings): ChordPart[] | nul
   const prefix = section?.[0] || '';
   const parts: ChordPart[] = prefix ? [{ text: prefix }] : [];
   let containsChord = false;
-  const tokens = line.slice(prefix.length).match(/\(\d+[ªº]\.?\s+vez:\s*|\s+|\S+(?:[ \t]+\/[A-G][#b]?(?=\s|$))?/gi) || [];
+  const tokens = line.slice(prefix.length).match(/Intro[ \t]+\(Final[ \t]+(?=[A-G][^\s()]*\))|\(\d+[ªº]\.?\s+vez:\s*|\s+|\S+(?:[ \t]+\/[A-G][#b]?(?=\s|$))?/gi) || [];
   for (const token of tokens) {
+    if (containsChord && /^Intro[ \t]+\(Final[ \t]+$/i.test(token)) {
+      parts.push({ text: token });
+      continue;
+    }
     const elements = isChord(token) || SEPARATOR.test(token) ? [token] : token.split(/(-+)/).filter(Boolean);
     for (const text of elements) {
       if (SEPARATOR.test(text) || (containsChord && !isChord(text) && (text === 'e' || text === 'r'))) {
