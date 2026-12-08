@@ -441,7 +441,9 @@ export const Songbook: React.FC = () => {
         });
         
         if (res.ok) {
-          setSongs(prev => prev.map(s => s.id === newSong.id ? { ...s, ...newSong } : s));
+          const saved = await res.json();
+          const changes = 'imageUrl' in saved ? { ...newSong, imageUrl: saved.imageUrl } : newSong;
+          setSongs(prev => prev.map(s => s.id === newSong.id ? { ...s, ...changes } : s));
           
           if (!categories.includes(newSong.category)) {
             setCategories(prev => [...prev, newSong.category]);

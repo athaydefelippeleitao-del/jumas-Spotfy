@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import cookieParser from "cookie-parser";
 import dotenv from "dotenv";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -48,6 +48,60 @@ function invalidateCache(...keys: string[]) {
   keys.forEach(k => memCache.delete(k));
 }
 
+class SongCoverError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
+async function storeSongCover(value: string | null, restoredCovers?: Map<string, string>) {
+  if (value == null) return value;
+  if (typeof value !== 'string') throw new SongCoverError(400, 'A capa da música precisa ser uma imagem ou URL.');
+  const dataUrl = value.trimStart();
+  if (!/^data:/i.test(dataUrl)) return value;
+
+  const comma = dataUrl.indexOf(',');
+  const header = dataUrl.slice(5, comma).split(';');
+  let mime = header.shift()!.toLowerCase();
+  if (comma < 0 || !/^image\/[a-z0-9][a-z0-9.+-]*$/.test(mime)) {
+    throw new SongCoverError(400, 'A capa da música tem um formato de imagem inválido.');
+  }
+  if (mime === 'image/jpg' || mime === 'image/pjpeg') mime = 'image/jpeg';
+  if (mime === 'image/x-png') mime = 'image/png';
+  const payload = dataUrl.slice(comma + 1);
+  let bytes: Buffer;
+  try {
+    if (header.at(-1)?.toLowerCase() === 'base64') {
+      bytes = Buffer.from(atob(payload.includes('%') ? decodeURIComponent(payload) : payload), 'latin1');
+    } else {
+      // Decode percent escapes as individual bytes, including non-UTF-8 formats.
+      // Unescaped characters in text formats such as SVG retain their UTF-8 bytes.
+      bytes = Buffer.from(payload.replace(/%([\da-f]{2})|[^%]+/gi, (part, hex) =>
+        hex ? String.fromCharCode(parseInt(hex, 16)) : Buffer.from(part).toString('latin1')), 'latin1');
+    }
+    if (!bytes.length) throw Error();
+  } catch {
+    throw new SongCoverError(400, 'Os dados da imagem da capa estão vazios ou inválidos.');
+  }
+
+  const extensions: Record<string, string> = {
+    'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp',
+    'image/avif': 'avif', 'image/svg+xml': 'svg', 'image/bmp': 'bmp', 'image/tiff': 'tif',
+    'image/heic': 'heic', 'image/heif': 'heif', 'image/apng': 'apng', 'image/jxl': 'jxl',
+    'image/x-icon': 'ico', 'image/vnd.microsoft.icon': 'ico',
+  };
+  const hash = createHash('sha256').update(bytes).digest('hex');
+  const key = `songs/covers/${hash}.${extensions[mime] ?? 'img'}`;
+  const existing = restoredCovers?.get(key);
+  if (existing) return existing;
+  const bucket = supabase.storage.from('images');
+  const { error } = await bucket.upload(key, bytes, { contentType: mime, cacheControl: '31536000', upsert: false });
+  if (error && !['ResourceAlreadyExists', 'KeyAlreadyExists', 'Duplicate'].includes(error.statusCode) &&
+      !/already exists/i.test(error.message)) {
+    throw new SongCoverError(502, 'Não foi possível armazenar a capa da música.');
+  }
+  const { publicUrl } = bucket.getPublicUrl(key).data;
+  restoredCovers?.set(key, publicUrl);
+  return publicUrl;
+}
 
 
 const app = express();
@@ -554,7 +608,7 @@ const PORT = 3000;
           artistId, 
           artistIds: artistIds || [],
           isFavorite: !!isFavorite, 
-          imageUrl: imageUrl || null, 
+          imageUrl: await storeSongCover(imageUrl ?? null),
           videoUrl: videoUrl || null, 
           videoUrls: videoUrls || [] 
         }])
@@ -565,6 +619,7 @@ const PORT = 3000;
       invalidateCache('songs_base');
       res.json({ song });
     } catch (error) {
+      if (error instanceof SongCoverError) return res.status(error.status).json({ error: error.message });
       console.error('Error creating song:', error);
       res.status(500).json({ error: "Erro ao criar música" });
     }
@@ -575,15 +630,14 @@ const PORT = 3000;
     const updates = { ...req.body };
     delete updates.id;
 
-    // Map column names if necessary
-    // No mapping needed anymore as we use snake_case for these
-    
     try {
+      if ('imageUrl' in updates) updates.imageUrl = await storeSongCover(updates.imageUrl);
       const { error } = await supabase.from('songs').update(updates).eq('id', id);
       if (error) throw error;
       invalidateCache('songs_base');
-      res.json({ success: true });
+      res.json({ success: true, imageUrl: updates.imageUrl });
     } catch (error) {
+      if (error instanceof SongCoverError) return res.status(error.status).json({ error: error.message });
       console.error('Error updating song:', error);
       res.status(500).json({ error: "Erro ao atualizar música" });
     }
@@ -961,6 +1015,10 @@ const PORT = 3000;
     };
 
     try {
+      const restoredCovers = new Map<string, string>();
+      for (const song of songs ?? []) {
+        if ('imageUrl' in song) song.imageUrl = await storeSongCover(song.imageUrl, restoredCovers);
+      }
       // Clear existing data in dependency order (small batches to avoid timeout)
       await deleteAllInBatches('playlist_songs', 'songId');
       await deleteAllInBatches('user_favorites', 'songId');
@@ -1033,6 +1091,7 @@ const PORT = 3000;
       invalidateCache('artists', 'songbooks', 'songs_base', 'academy');
       res.json({ success: true });
     } catch (error: any) {
+      if (error instanceof SongCoverError) return res.status(error.status).json({ error: error.message });
       console.error("RESTORE error:", error);
       res.status(500).json({ error: `Falha na restauração: ${error.message}`, details: error.message });
     }
