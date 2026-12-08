@@ -61,7 +61,7 @@ function parseChordLine(line: string): ChordPart[] | null {
   for (const token of tokens) {
     const elements = CHORD.test(token) || SEPARATOR.test(token) ? [token] : token.split(/(-+)/).filter(Boolean);
     for (const text of elements) {
-      if (SEPARATOR.test(text) || (text === 'e' && containsChord)) {
+      if (SEPARATOR.test(text) || (containsChord && (text === 'e' || text === 'r'))) {
         parts.push({ text });
         continue;
       }
