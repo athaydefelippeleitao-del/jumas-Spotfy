@@ -2,6 +2,8 @@ import React from 'react';
 
 const renderTextWithBold = (text: string) => {
   if (!text) return text;
+  // In a fingering legend the stars are part of the printed chord name.
+  if (/(?:^|\s)[A-G][^:\s]*\*\*:\s*[x\d-]{6,}(?=\s|$)/i.test(text)) return text;
   const parts = text.split(/(\*\*.*?\*\*|\*.*?\*)/g);
   return parts.map((part, i) => {
     if (part.startsWith('**') && part.endsWith('**')) {
@@ -14,7 +16,7 @@ const renderTextWithBold = (text: string) => {
   });
 };
 
-const CHORD = /^[A-G][#b]?(?:maj|min|dim|aug|add|sus|semi°|[mM°ø\d+#b]|\([\w/+#°ø,-]+\)|\/(?:[A-G][#b]?m?|\d))*(?:-|\*)?$/;
+const CHORD = /^[A-G][#b]?(?:maj|min|dim|aug|add|sus|semi°|[mM°ø\d+#b]|\([\w/+#°ø,-]+\)|\/(?:[A-G][#b]?m?|\d))*(?:-|\*{1,2})?$/;
 const SEPARATOR = /^(?:[\s|().,x/-]+|\(?(?:x\d+|\d+x)\)?|\(intro\.?\)|\(\d+[ªº]\.?\s+vez:\s*)$/i;
 const INTRO = /^(\s*(?:(?:Intro(?:dução)?|Intr)[.:]+|\(intro\))\s*)/i;
 const SOLFEGE: Record<string, string> = { do: 'C', re: 'D', mi: 'E', fa: 'F', sol: 'G', la: 'A', si: 'B' };
@@ -22,7 +24,10 @@ const SOLFEGE: Record<string, string> = { do: 'C', re: 'D', mi: 'E', fa: 'F', so
 export const extractCustomChords = (content: string): Record<string, number[]> => {
   const result: Record<string, number[]> = {};
   for (const line of (content || '').split('\n')) {
-    const clean = line.replace(/<[^>]*>?/g, '').replace(/\*\*/g, '');
+    // Unwrap bold legend entries while keeping suffixes such as A** distinct from A*.
+    const clean = line.replace(/<[^>]*>?/g, '')
+      .replace(/(^|\s)\*\*(\S.*?)\*\*(?=\s|$)/g, '$1$2')
+      .replace(/(^|\s)\*\*([^\s:]+?)\*\*(?=[:=])/g, '$1$2');
     // Printed fingering tables may include several chord/shape pairs on one row.
     const pairs = clean.matchAll(/(?:^|\s)([^:=\s]+)(?::\*?\s*|\s*=\s*|\s+)([x\d-]{6,})(?=\s|$)/gi);
     for (const [, name, rawFrets] of pairs) {
@@ -81,10 +86,12 @@ function chordSections(line: string): { parts: ChordPart[]; bold?: boolean }[] |
   if (line.includes('**')) {
     const intro = line.match(INTRO)?.[0] || '';
     const bold = line.slice(intro.length).match(/^\*\*(.+)\*\*$/);
-    if (!bold || (!intro && !INTRO.test(bold[1]))) return null;
-    const parts = parseChordLine(bold[1]);
-    if (!parts) return null;
-    return intro ? [{parts: [{text: intro}]}, {parts, bold: true}] : [{parts, bold: true}];
+    if (bold) {
+      if (!intro && !INTRO.test(bold[1])) return null;
+      const parts = parseChordLine(bold[1]);
+      if (!parts) return null;
+      return intro ? [{parts: [{text: intro}]}, {parts, bold: true}] : [{parts, bold: true}];
+    }
   }
   const parts = parseChordLine(line);
   return parts ? [{parts}] : null;
