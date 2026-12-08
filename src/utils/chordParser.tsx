@@ -18,7 +18,7 @@ const renderTextWithBold = (text: string) => {
 
 const CHORD = /^[A-G][#b]?(?:d7|(?:maj|min|dim|aug|add|sus|semi°|[mM°ø\d+#b]|\([\w/+#°ø,-]+\)|\/(?:[A-G][#b]?m?|\d))*)(?:-|\*{1,2})?$/;
 const printedLowerCaseChord = (name: string) => /^[a-g]/.test(name) && CHORD.test(name[0].toUpperCase() + name.slice(1));
-const SEPARATOR = /^(?:[\s|().,x/-]+|\(?(?:x\d+|\d+x)\)?|\(intro\.?\)|\(\d+[ªº]\.?\s+vez:\s*)$/i;
+const SEPARATOR = /^(?:[\s|().,x/-]+|\/:|:\/|\(?(?:x\d+|\d+x)\)?|\(intro\.?\)|\(\d+[ªº]\.?\s+vez:\s*)$/i;
 const INTRO = /^(\s*(?:(?:Intro(?:dução)?|Intr)[.:]+|\(intro\))\s*)/i;
 const SOLFEGE: Record<string, string> = { do: 'C', re: 'D', mi: 'E', fa: 'F', sol: 'G', la: 'A', si: 'B' };
 
@@ -69,7 +69,7 @@ function parseChordLine(line: string, fingerings: Fingerings): ChordPart[] | nul
       parts.push({ text: token });
       continue;
     }
-    const elements = isChord(token) || SEPARATOR.test(token) ? [token] : token.split(/(-+)/).filter(Boolean);
+    const elements = isChord(token) || SEPARATOR.test(token) ? [token] : token.split(/(\/:|:\/|-+)/).filter(Boolean);
     for (const text of elements) {
       if (SEPARATOR.test(text) || (containsChord && !isChord(text) && (text === 'e' || text === 'r'))) {
         parts.push({ text });
