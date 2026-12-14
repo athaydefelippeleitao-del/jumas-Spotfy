@@ -1,7 +1,6 @@
 import express from "express";
 import { createClient } from "@supabase/supabase-js";
-import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
+import { installAuth, isAdmin, requireUser } from "./src/server/auth.js";
 import cookieParser from "cookie-parser";
 import dotenv from "dotenv";
 import { createHash, randomUUID } from "node:crypto";
@@ -13,8 +12,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 dotenv.config();
-
-const JWT_SECRET = process.env.JWT_SECRET || "super-secret-key-for-dev";
 
 // Supabase Client Initialization
 const supabaseUrl = process.env.SUPABASE_URL || "";
@@ -131,202 +128,7 @@ const PORT = 3000;
   app.use(express.urlencoded({ limit: '100mb', extended: true }));
   app.use(cookieParser());
 
-  // Global middleware to track activity
-  app.use(async (req, res, next) => {
-    const token = req.cookies.token;
-    if (token) {
-      try {
-        const decoded = jwt.verify(token, JWT_SECRET) as any;
-        await supabase.from('users').update({ last_active: new Date().toISOString() }).eq('id', decoded.id);
-      } catch (e) {
-        // Ignore invalid tokens
-      }
-    }
-    next();
-  });
-
-  // API routes
-  app.post("/api/auth/register", async (req, res) => {
-    const { username, email, password, name, adminCode } = req.body;
-    
-    if (!username || !password || !name) {
-      return res.status(400).json({ error: "Todos os campos são obrigatórios" });
-    }
-
-    try {
-      const hashedPassword = bcrypt.hashSync(password, 10);
-      
-      const { count: userCount } = await supabase.from('users').select('*', { count: 'exact', head: true });
-      let role = userCount === 0 ? 'admin' : 'user';
-      
-      if (adminCode === (process.env.ADMIN_REGISTRATION_CODE || "JUMAS_ADMIN")) {
-        role = 'admin';
-      }
-
-      const { data: newUser, error } = await supabase
-        .from('users')
-        .insert([{ username, email, password: hashedPassword, name, role }])
-        .select()
-        .single();
-
-      if (error) throw error;
-      
-      const token = jwt.sign({ id: newUser.id, username, email, name, role }, JWT_SECRET, { expiresIn: "7d" });
-      
-      res.cookie("token", token, {
-        httpOnly: true,
-        secure: true,
-        sameSite: "none",
-        maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
-      });
-      
-      res.json({ user: { id: newUser.id, username, email, name, role } });
-    } catch (error: any) {
-      if (error.code === "23505") { // Postgres unique violation
-        if (error.message.includes("email")) {
-          return res.status(400).json({ error: "E-mail já cadastrado" });
-        }
-        return res.status(400).json({ error: "Nome de usuário já cadastrado" });
-      }
-      console.error("Register error:", error);
-      res.status(500).json({ error: "Erro interno do servidor" });
-    }
-  });
-
-  app.post("/api/auth/login", async (req, res) => {
-    const { username, password } = req.body;
-    
-    if (!username || !password) {
-      return res.status(400).json({ error: "Usuário e senha são obrigatórios" });
-    }
-
-    try {
-      const { data: user, error } = await supabase
-        .from('users')
-        .select('*')
-        .eq('username', username)
-        .single();
-
-      if (error || !user || !bcrypt.compareSync(password, user.password)) {
-        return res.status(401).json({ error: "Credenciais inválidas" });
-      }
-
-      const token = jwt.sign({ id: user.id, username: user.username, name: user.name, role: user.role }, JWT_SECRET, { expiresIn: "7d" });
-      
-      res.cookie("token", token, {
-        httpOnly: true,
-        secure: true,
-        sameSite: "none",
-        maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
-      });
-      
-      res.json({ user: { id: user.id, username: user.username, name: user.name, role: user.role } });
-    } catch (error) {
-      console.error("Login error:", error);
-      res.status(500).json({ error: "Erro interno do servidor" });
-    }
-  });
-
-  app.post("/api/auth/reset-password", async (req, res) => {
-    const { username, email, password } = req.body;
-    
-    if (!username || !email || !password) {
-      return res.status(400).json({ error: "Usuário, e-mail e nova senha são obrigatórios" });
-    }
-
-    try {
-      const { data: user, error } = await supabase
-        .from('users')
-        .select('id')
-        .eq('username', username)
-        .eq('email', email)
-        .single();
-
-      if (error || !user) {
-        return res.status(400).json({ error: "Nome de usuário ou e-mail incorretos" });
-      }
-
-      const hashedPassword = bcrypt.hashSync(password, 10);
-      
-      const { error: updateError } = await supabase
-        .from('users')
-        .update({ password: hashedPassword })
-        .eq('id', user.id);
-
-      if (updateError) {
-        throw updateError;
-      }
-
-      res.json({ success: true, message: "Senha redefinida com sucesso" });
-    } catch (error) {
-      console.error("Reset password error:", error);
-      res.status(500).json({ error: "Erro ao redefinir a senha" });
-    }
-  });
-
-  app.post("/api/auth/logout", (req, res) => {
-    res.clearCookie("token");
-    res.json({ success: true });
-  });
-
-  app.get("/api/auth/me", async (req, res) => {
-    const token = req.cookies.token;
-    
-    if (!token) {
-      return res.status(401).json({ error: "Não autenticado" });
-    }
-
-    try {
-      const decoded = jwt.verify(token, JWT_SECRET) as any;
-      const { data: user, error } = await supabase
-        .from('users')
-        .select('id, username, email, name, role, photoUrl')
-        .eq('id', decoded.id)
-        .single();
-      
-      if (error || !user) {
-        res.clearCookie("token");
-        return res.status(401).json({ error: "Usuário não encontrado" });
-      }
-      
-      res.json({ user });
-    } catch (error) {
-      res.clearCookie("token");
-      res.status(401).json({ error: "Token inválido ou expirado" });
-    }
-  });
-
-  // Admin middleware
-  const isAdmin = async (req: any, res: any, next: any) => {
-    const token = req.cookies.token;
-    if (!token) {
-      console.log("Admin check failed: No token found");
-      return res.status(401).json({ error: "Não autenticado" });
-    }
-    try {
-      const decoded = jwt.verify(token, JWT_SECRET) as any;
-      const { data: user, error } = await supabase
-        .from('users')
-        .select('role, username')
-        .eq('id', decoded.id)
-        .single();
-
-      if (error || !user) {
-        console.log(`Admin check failed: User ID ${decoded.id} not found in database`);
-        return res.status(403).json({ error: "Usuário não encontrado" });
-      }
-      if (user.role !== 'admin') {
-        console.log(`Admin check failed: User ${user.username} has role ${user.role}, not admin`);
-        return res.status(403).json({ error: "Acesso negado" });
-      }
-      console.log(`Admin check passed for user: ${user.username}`);
-      req.user = decoded;
-      next();
-    } catch (error) {
-      console.log("Admin check failed: Token verification error", error);
-      res.status(401).json({ error: "Token inválido" });
-    }
-  };
+  installAuth(app, supabase);
 
   // User management routes
   app.get("/api/users", isAdmin, async (req, res) => {
@@ -340,54 +142,6 @@ const PORT = 3000;
       res.json({ users });
     } catch (error) {
       res.status(500).json({ error: "Erro ao buscar usuários" });
-    }
-  });
-
-  app.patch("/api/users/:id", isAdmin, async (req: any, res: any) => {
-    const { id } = req.params;
-    const body = req.body;
-
-    try {
-      const { data: existingUser, error: getError } = await supabase
-        .from('users')
-        .select('*')
-        .eq('id', id)
-        .single();
-
-      if (getError || !existingUser) {
-        return res.status(404).json({ error: "Usuário não encontrado" });
-      }
-
-      const updates: any = {};
-      if (body.username !== undefined) updates.username = body.username;
-      if (body.email !== undefined) updates.email = body.email;
-      if (body.name !== undefined) updates.name = body.name;
-      if (body.role !== undefined) updates.role = body.role;
-      if (body.city !== undefined) updates.city = body.city;
-      if (body.age !== undefined) updates.age = body.age;
-      if (body.photoUrl !== undefined) updates.photoUrl = body.photoUrl;
-      if (body.password !== undefined && body.password !== "") updates.password = bcrypt.hashSync(body.password, 10);
-
-      if (updates.role && updates.role !== existingUser.role) {
-        console.log(`[ADMIN ACTION] User ${req.user.username} is changing role of user id ${id} from ${existingUser.role} to ${updates.role}`);
-      }
-
-      const { error: updateError } = await supabase
-        .from('users')
-        .update(updates)
-        .eq('id', id);
-
-      if (updateError) throw updateError;
-      res.json({ success: true });
-    } catch (error: any) {
-      console.error("Error updating user:", error);
-      if (error.code === "23505") {
-        if (error.message.includes("email")) {
-          return res.status(400).json({ error: "E-mail já cadastrado" });
-        }
-        return res.status(400).json({ error: "Nome de usuário já cadastrado" });
-      }
-      res.status(500).json({ error: "Erro ao atualizar usuário" });
     }
   });
 
@@ -532,15 +286,8 @@ const PORT = 3000;
 
   // Song management routes
   app.get("/api/songs", async (req, res) => {
-    const token = req.cookies.token;
-    let userId: number | null = null;
-
-    if (token) {
-      try {
-        const decoded = jwt.verify(token, JWT_SECRET) as any;
-        userId = decoded.id;
-      } catch (e) {}
-    }
+    const userId = res.locals.account?.id;
+    if (userId != null) res.set("Cache-Control", "private, no-store");
 
     try {
       // Cache base songs (sem favoritos — favoritos são por usuário)
@@ -566,13 +313,9 @@ const PORT = 3000;
     }
   });
 
-  app.post("/api/songs/:id/favorite", async (req, res) => {
-    const token = req.cookies.token;
-    if (!token) return res.status(401).json({ error: "Não autenticado" });
-
+  app.post("/api/songs/:id/favorite", requireUser, async (req, res) => {
     try {
-      const decoded = jwt.verify(token, JWT_SECRET) as any;
-      const userId = decoded.id;
+      const userId = res.locals.account.id;
       const songId = parseInt(req.params.id, 10);
 
       const { data: existing, error: checkError } = await supabase
@@ -673,13 +416,9 @@ const PORT = 3000;
   });
 
   // Playlist routes
-  app.get("/api/playlists", async (req, res) => {
-    const token = req.cookies.token;
-    if (!token) return res.status(401).json({ error: "Não autenticado" });
-
+  app.get("/api/playlists", requireUser, async (req, res) => {
     try {
-      const decoded = jwt.verify(token, JWT_SECRET) as any;
-      const userId = decoded.id;
+      const userId = res.locals.account.id;
       
       const { data: playlists, error } = await supabase
         .from('playlists')
@@ -694,13 +433,9 @@ const PORT = 3000;
     }
   });
 
-  app.post("/api/playlists", async (req, res) => {
-    const token = req.cookies.token;
-    if (!token) return res.status(401).json({ error: "Não autenticado" });
-
+  app.post("/api/playlists", requireUser, async (req, res) => {
     try {
-      const decoded = jwt.verify(token, JWT_SECRET) as any;
-      const userId = decoded.id;
+      const userId = res.locals.account.id;
       const { name, description, date } = req.body;
       
       const shareId = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
@@ -718,13 +453,9 @@ const PORT = 3000;
     }
   });
 
-  app.post("/api/playlists/create-favorites", async (req, res) => {
-    const token = req.cookies.token;
-    if (!token) return res.status(401).json({ error: "Não autenticado" });
-
+  app.post("/api/playlists/create-favorites", requireUser, async (req, res) => {
     try {
-      const decoded = jwt.verify(token, JWT_SECRET) as any;
-      const userId = decoded.id;
+      const userId = res.locals.account.id;
       
       const shareId = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
       
@@ -786,13 +517,9 @@ const PORT = 3000;
     }
   });
 
-  app.delete("/api/playlists/:id", async (req, res) => {
-    const token = req.cookies.token;
-    if (!token) return res.status(401).json({ error: "Não autenticado" });
-
+  app.delete("/api/playlists/:id", requireUser, async (req, res) => {
     try {
-      const decoded = jwt.verify(token, JWT_SECRET) as any;
-      const userId = decoded.id;
+      const userId = res.locals.account.id;
       const { id } = req.params;
       
       const { data: playlist } = await supabase.from('playlists').select('userId').eq('id', id).single();
@@ -807,13 +534,9 @@ const PORT = 3000;
     }
   });
 
-  app.post("/api/playlists/:id/songs", async (req, res) => {
-    const token = req.cookies.token;
-    if (!token) return res.status(401).json({ error: "Não autenticado" });
-
+  app.post("/api/playlists/:id/songs", requireUser, async (req, res) => {
     try {
-      const decoded = jwt.verify(token, JWT_SECRET) as any;
-      const userId = decoded.id;
+      const userId = res.locals.account.id;
       const { id } = req.params;
       const { songId } = req.body;
       
@@ -840,13 +563,9 @@ const PORT = 3000;
     }
   });
 
-  app.delete("/api/playlists/:id/songs/:songId", async (req, res) => {
-    const token = req.cookies.token;
-    if (!token) return res.status(401).json({ error: "Não autenticado" });
-
+  app.delete("/api/playlists/:id/songs/:songId", requireUser, async (req, res) => {
     try {
-      const decoded = jwt.verify(token, JWT_SECRET) as any;
-      const userId = decoded.id;
+      const userId = res.locals.account.id;
       const { id, songId } = req.params;
       
       const { data: playlist } = await supabase.from('playlists').select('userId').eq('id', id).single();
@@ -859,13 +578,9 @@ const PORT = 3000;
     }
   });
 
-  app.put("/api/playlists/:id/songs/reorder", async (req, res) => {
-    const token = req.cookies.token;
-    if (!token) return res.status(401).json({ error: "Não autenticado" });
-
+  app.put("/api/playlists/:id/songs/reorder", requireUser, async (req, res) => {
     try {
-      const decoded = jwt.verify(token, JWT_SECRET) as any;
-      const userId = decoded.id;
+      const userId = res.locals.account.id;
       const { id } = req.params;
       const { songIds } = req.body; 
       
@@ -899,7 +614,7 @@ const PORT = 3000;
       const { data: user, error: getError } = await supabase.from('users').select('username').eq('id', id).single();
       if (getError || !user) return res.status(404).json({ error: "Usuário não encontrado" });
 
-      console.log(`[ADMIN ACTION] User ${req.user.username} is toggling role of user ${user.username} (id ${id}) to ${role}`);
+      console.log(`[ADMIN ACTION] User ${res.locals.account.username} is toggling role of user ${user.username} (id ${id}) to ${role}`);
       
       const { error } = await supabase.from('users').update({ role }).eq('id', id);
       if (error) throw error;
@@ -912,7 +627,7 @@ const PORT = 3000;
 
   app.delete("/api/users/:id", isAdmin, async (req: any, res: any) => {
     const { id } = req.params;
-    const adminId = req.user.id;
+    const adminId = res.locals.account.id;
 
     if (parseInt(id) === adminId) {
       return res.status(400).json({ error: "Você não pode excluir sua própria conta." });
@@ -922,7 +637,7 @@ const PORT = 3000;
       const { data: user, error: getError } = await supabase.from('users').select('username, role').eq('id', id).single();
       if (getError || !user) return res.status(404).json({ error: "Usuário não encontrado" });
 
-      console.log(`[ADMIN ACTION] User ${req.user.username} is deleting account of user ${user.username} (id ${id})`);
+      console.log(`[ADMIN ACTION] User ${res.locals.account.username} is deleting account of user ${user.username} (id ${id})`);
 
       // Clean up related data
       await supabase.from('user_favorites').delete().eq('userId', id);
@@ -940,46 +655,6 @@ const PORT = 3000;
     } catch (error) {
       console.error("Error deleting user:", error);
       res.status(500).json({ error: "Erro ao excluir usuário" });
-    }
-  });
-
-  app.patch("/api/auth/profile", async (req, res) => {
-    const token = req.cookies.token;
-    if (!token) return res.status(401).json({ error: "Não autenticado" });
-
-    try {
-      const decoded = jwt.verify(token, JWT_SECRET) as any;
-      const { name, username, email, password, city, age, photoUrl } = req.body;
-
-      const updates: any = { name, username, email, city, age, photoUrl };
-
-      if (password) {
-        updates.password = bcrypt.hashSync(password, 10);
-      }
-
-      const { error } = await supabase.from('users').update(updates).eq('id', decoded.id);
-      if (error) throw error;
-
-      // Generate new token with updated info
-      const userPayload = { id: decoded.id, username, email, name, role: decoded.role, city, age, photoUrl };
-      const newToken = jwt.sign(userPayload, JWT_SECRET, { expiresIn: "7d" });
-      
-      res.cookie("token", newToken, {
-        httpOnly: true,
-        secure: true,
-        sameSite: "none",
-        maxAge: 7 * 24 * 60 * 60 * 1000
-      });
-
-      res.json({ user: userPayload });
-    } catch (error: any) {
-      if (error.code === "23505") {
-        if (error.message.includes("email")) {
-          return res.status(400).json({ error: "E-mail já cadastrado" });
-        }
-        return res.status(400).json({ error: "Nome de usuário já cadastrado" });
-      }
-      res.status(500).json({ error: "Erro ao atualizar perfil" });
     }
   });
 

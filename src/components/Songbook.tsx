@@ -24,7 +24,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { renderSongContent, extractChords, extractCustomChords } from '../utils/chordParser';
 import { ChordDiagrams } from './ChordDiagrams';
 import { SongCover } from './SongCover';
-import { fetchWithCache, loadFromCache, saveToCache } from '../hooks/useOfflineCache';
+import { loadFromCache, saveToCache } from '../hooks/useOfflineCache';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
 function groupSongLinks(song?: { videoUrl?: string; videoUrls?: string[] }) {
@@ -55,6 +55,14 @@ export const Songbook: React.FC = () => {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const isOnline = useOnlineStatus();
+  const favoritesKey = `favorites:${user?.id}`;
+  const historyKey = `recentSongIds:${user?.id}`;
+
+  // O catálogo é compartilhado. Somente os IDs dos favoritos pertencem à conta.
+  const applyCachedFavorites = (catalog: any[]) => {
+    const favorites = new Set(loadFromCache<string[]>(favoritesKey) ?? []);
+    return catalog.map(song => ({ ...song, isFavorite: favorites.has(song.id) }));
+  };
 
   const [songbooks, setSongbooks] = useState<{id: string, name: string, image?: string, pdfUrl?: string}[]>(() => {
     const cached = loadFromCache<any[]>('songbooks');
@@ -66,12 +74,17 @@ export const Songbook: React.FC = () => {
     return cached && cached.length > 0 ? cached : [];
   });
   const [songs, setSongs] = useState<any[]>(() => {
-    const cached = loadFromCache<any[]>('songs');
-    return cached && cached.length > 0 ? cached : [];
+    return applyCachedFavorites(loadFromCache<any[]>('songs') ?? []);
   });
   const [playlists, setPlaylists] = useState<any[]>([]);
   const [isLoadingSongbooks, setIsLoadingSongbooks] = useState(false);
   const [isLoadingSongs, setIsLoadingSongs] = useState(true);
+
+  useEffect(() => {
+    if (user && songs.length) {
+      saveToCache(favoritesKey, songs.filter(song => song.isFavorite).map(song => song.id));
+    }
+  }, [songs, favoritesKey, user]);
 
   useEffect(() => {
     // ── Stale-While-Revalidate ─────────────────────────────────────────────────
@@ -123,8 +136,8 @@ export const Songbook: React.FC = () => {
         if (songRes.ok) {
           const data = await songRes.json();
           const fresh = data.songs.map(mapSong);
-          setSongs(fresh);
-          saveToCache('songs', fresh);
+          setSongs(songRes.headers.has('X-Offline') ? applyCachedFavorites(fresh) : fresh);
+          saveToCache('songs', fresh.map(({ isFavorite, ...song }) => song));
         }
       } catch { /* mantém o cache */ } finally {
         setIsLoadingSongs(false);
@@ -171,14 +184,11 @@ export const Songbook: React.FC = () => {
     type: 'success',
     isVisible: false
   });
-  const [recentSongIds, setRecentSongIds] = useState<string[]>(() => {
-    const saved = localStorage.getItem('recentSongIds');
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [recentSongIds, setRecentSongIds] = useState<string[]>(() => loadFromCache<string[]>(historyKey) ?? []);
 
   useEffect(() => {
-    localStorage.setItem('recentSongIds', JSON.stringify(recentSongIds));
-  }, [recentSongIds]);
+    if (user) saveToCache(historyKey, recentSongIds, Number.MAX_SAFE_INTEGER);
+  }, [recentSongIds, historyKey, user]);
 
   useEffect(() => {
     if (selectedSongId) {
@@ -870,6 +880,7 @@ export const Songbook: React.FC = () => {
         />
         <div className="flex-1 flex flex-col overflow-hidden">
           <PlaylistsView 
+            recentSongIds={recentSongIds}
             onSelectPlaylist={(id) => {
               setSelectedPlaylistId(id);
             }}

@@ -182,7 +182,9 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
         body: JSON.stringify(data)
       });
       if (res.ok) {
-        setUsers(users.map(u => u.id === id ? { ...u, ...data } : u));
+        const result = await res.json();
+        setUsers(users.map(u => u.id === id ? { ...u, ...result.user } : u));
+        setEditForm({});
         setEditingId(null);
       } else {
         const errorData = await res.json();

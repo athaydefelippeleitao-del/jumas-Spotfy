@@ -1,31 +1,74 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Mail, Lock, User, Loader2, Shield, ChevronLeft } from 'lucide-react';
+import { Mail, Lock, User, Loader2, ChevronLeft, type LucideIcon } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
 import { Logo } from './Logo';
-
-import { useTranslation } from 'react-i18next';
 
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   isFullScreen?: boolean;
+  resetToken?: string;
 }
 
-export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, isFullScreen }) => {
+const screens = {
+  login: { endpoint: 'login', title: 'welcomeBack', subtitle: 'loginSubtitle', submit: 'login' },
+  register: { endpoint: 'register', title: 'createAccount', subtitle: 'registerSubtitle', submit: 'register' },
+  recover: { endpoint: 'forgot-password', title: 'recover', subtitle: 'recoverSubtitle', submit: 'sendLink' },
+  reset: { endpoint: 'reset-password', title: 'reset', subtitle: 'resetSubtitle', submit: 'reset' },
+};
+
+type AuthFieldProps = React.InputHTMLAttributes<HTMLInputElement> & {
+  name: string;
+  label: string;
+  icon: LucideIcon;
+};
+
+function AuthField({ name, label, icon: Icon, ...props }: AuthFieldProps) {
+  const id = `auth-${name}`;
+  return (
+    <div>
+      <label htmlFor={id} className="block text-[10px] font-bold text-text-secondary uppercase tracking-widest mb-1.5 ml-1">
+        {label}
+      </label>
+      <div className="relative">
+        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-text-secondary">
+          <Icon size={18} />
+        </div>
+        <input
+          id={id}
+          name={name}
+          required
+          placeholder={label}
+          className="w-full bg-bg-secondary/50 border border-white/5 text-text-primary rounded-2xl pl-11 pr-4 py-3 focus:outline-none focus:ring-2 focus:ring-jumas-green/50 focus:border-jumas-green transition-all"
+          {...props}
+        />
+      </div>
+    </div>
+  );
+}
+
+export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, isFullScreen, resetToken }) => {
   const { t, i18n } = useTranslation();
-  const [authMode, setAuthMode] = useState<'login' | 'register' | 'recover'>('login');
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
-  const [adminCode, setAdminCode] = useState('');
-  const [showAdminField, setShowAdminField] = useState(false);
+  const { user, login, logout } = useAuth();
+  const [mode, setMode] = useState<'login' | 'register' | 'recover'>('login');
+  const authMode = resetToken ? 'reset' : mode;
+  const screen = screens[authMode];
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
+  const feedback = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const [loadingImage, setLoadingImage] = useState("https://i0.wp.com/schoenstatt.org.br/wp-content/uploads/2017/10/Mater-Admirabilis.jpg?fit=400%2C400&ssl=1");
-  
-  const { login } = useAuth();
+
+  useEffect(() => {
+    panel.current?.scrollTo(0, 0);
+  }, [authMode]);
+
+  useEffect(() => {
+    if (error || notice) feedback.current?.scrollIntoView({ block: 'nearest' });
+  }, [error, notice, authMode]);
 
   useEffect(() => {
     if (isOpen) {
@@ -47,46 +90,63 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, isFullScr
     }
   }, [isOpen]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const changeMode = (next: typeof mode) => {
     setError('');
+    setNotice('');
+    setMode(next);
+    if (resetToken) onClose();
+  };
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (loading) return;
+
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get('email') ?? '').trim();
+    const username = String(form.get('username') ?? '').trim();
+    const password = String(form.get('password') ?? '');
+    const identifier = String(form.get('identifier') ?? '').trim();
+    const language = i18n.resolvedLanguage === 'pt' ? 'pt' : 'es';
+    const payload = {
+      login: { identifier, password },
+      register: { email, username, password },
+      recover: { email, language },
+      reset: { token: resetToken, password },
+    };
+
+    setNotice('');
+    setError('');
+    if (authMode === 'register' && (!username || username.includes('@'))) {
+      setError('username');
+      return;
+    }
+    if ((authMode === 'register' || authMode === 'reset') && new TextEncoder().encode(password).length > 72) {
+      setError('password');
+      return;
+    }
+
     setLoading(true);
-
     try {
-      if (authMode === 'recover') {
-        const res = await fetch('/api/auth/reset-password', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, email, password }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Erro ao redefinir a senha');
-        
-        setError('Senha redefinida com sucesso! Faça login.');
-        setAuthMode('login');
-        setLoading(false);
-        return;
-      }
-
-      const endpoint = authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
-      const body = authMode === 'login' ? { username, password } : { username, email, password, name, adminCode };
-
-      const res = await fetch(endpoint, {
+      const response = await fetch(`/api/auth/${screen.endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify(payload[authMode]),
       });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || t('common.authError'));
+      const data = await response.json();
+      if (!response.ok) {
+        setError(data.code || 'unavailable');
+        return;
       }
-
+      if (authMode === 'recover' || authMode === 'reset') {
+        if (authMode === 'reset' && user) logout();
+        changeMode('login');
+        setNotice(authMode === 'recover' ? 'checkEmail' : 'passwordChanged');
+        return;
+      }
       login(data.user);
       onClose();
-    } catch (err: any) {
-      setError(err.message);
+    } catch {
+      setError('unavailable');
     } finally {
       setLoading(false);
     }
@@ -101,7 +161,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, isFullScr
             <div className="absolute inset-0 bg-[#1a1a1a]" />
             <img 
               src="https://images.unsplash.com/photo-1519751138087-5bf79df62d5b?auto=format&fit=crop&w=1920&h=1080&blur=50" 
-              alt="Background" 
+              alt=""
               className="w-full h-full object-cover opacity-40 mix-blend-overlay"
               referrerPolicy="no-referrer"
             />
@@ -119,16 +179,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, isFullScr
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={onClose}
+              onClick={loading ? undefined : onClose}
               className="absolute inset-0 bg-black/40 backdrop-blur-sm z-10"
             />
           )}
           
           <motion.div
+            ref={panel}
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="relative w-full max-w-md bg-bg-primary/80 backdrop-blur-xl rounded-[2rem] shadow-2xl border border-white/10 flex flex-col overflow-hidden z-20"
+            className="relative w-full max-w-md bg-bg-primary/80 backdrop-blur-xl rounded-[2rem] shadow-2xl border border-white/10 max-h-full overflow-y-auto custom-scrollbar z-20"
           >
             <div className="p-8 flex flex-col items-center gap-6 relative">
               {/* Language Toggle in Auth */}
@@ -160,9 +221,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, isFullScr
               {authMode !== 'login' && (
                 <button 
                   type="button"
-                  onClick={() => setAuthMode('login')}
+                  disabled={loading}
+                  onClick={() => changeMode('login')}
                   className="absolute top-8 left-8 p-2 text-text-secondary hover:text-jumas-green transition-colors bg-white/5 rounded-full"
-                  title="Voltar para o login"
+                  title={t('auth.backToLogin')}
                 >
                   <ChevronLeft size={20} />
                 </button>
@@ -196,174 +258,117 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, isFullScr
 
               <div className="text-center">
                 <h2 className="text-2xl font-black text-text-primary tracking-tight">
-                  {authMode === 'login' ? t('auth.welcomeBack', { defaultValue: 'Bem-vindo de volta' }) 
-                   : authMode === 'recover' ? 'Recuperar Senha' 
-                   : t('auth.createAccount', { defaultValue: 'Crie sua conta' })}
+                  {t(`auth.${screen.title}`)}
                 </h2>
                 <p className="text-sm text-text-secondary mt-1">
-                  {authMode === 'login' ? t('auth.loginSubtitle', { defaultValue: 'Entre para acessar o Cancioneiro' }) 
-                   : authMode === 'recover' ? 'Insira seus dados para criar uma nova senha' 
-                   : t('auth.registerSubtitle', { defaultValue: 'Faça parte da nossa comunidade' })}
+                  {t(`auth.${screen.subtitle}`)}
                 </p>
               </div>
             </div>
-            
-            <form onSubmit={handleSubmit} className="px-8 pb-8 flex flex-col gap-4">
+
+            <form key={authMode} onSubmit={handleSubmit} className="px-8 pb-8 flex flex-col gap-4">
               {error && (
-                <motion.div 
+                <motion.div
+                  ref={feedback}
+                  role="alert"
                   initial={{ opacity: 0, y: -10 }}
                   animate={{ opacity: 1, y: 0 }}
                   className="p-3 bg-red-500/10 border border-red-500/20 text-red-500 rounded-xl text-xs font-bold uppercase tracking-wider text-center"
                 >
-                  {error}
+                  {t(`auth.errors.${error}`, { defaultValue: t('auth.errors.unavailable') })}
                 </motion.div>
               )}
-
-              {authMode === 'register' && (
-                <div>
-                  <label className="block text-[10px] font-bold text-text-secondary uppercase tracking-widest mb-1.5 ml-1">{t('profile.name')}</label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-text-secondary">
-                      <User size={18} />
-                    </div>
-                    <input 
-                      type="text" 
-                      value={name} 
-                      onChange={e => setName(e.target.value)} 
-                      className="w-full bg-bg-secondary/50 border border-white/5 text-text-primary rounded-2xl pl-11 pr-4 py-3 focus:outline-none focus:ring-2 focus:ring-jumas-green/50 focus:border-jumas-green transition-all" 
-                      placeholder={t('profile.name')} 
-                      required={authMode === 'register'}
-                    />
-                  </div>
+              {notice && (
+                <div ref={feedback} role="status" className="p-3 rounded-xl text-sm text-center bg-jumas-green/10 text-text-primary">
+                  {t(`auth.${notice}`)}
                 </div>
               )}
 
               {(authMode === 'register' || authMode === 'recover') && (
-                <div>
-                  <label className="block text-[10px] font-bold text-text-secondary uppercase tracking-widest mb-1.5 ml-1">{t('profile.email')}</label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-text-secondary">
-                      <Mail size={18} />
-                    </div>
-                    <input 
-                      type="email" 
-                      value={email} 
-                      onChange={e => setEmail(e.target.value)} 
-                      className="w-full bg-bg-secondary/50 border border-white/5 text-text-primary rounded-2xl pl-11 pr-4 py-3 focus:outline-none focus:ring-2 focus:ring-jumas-green/50 focus:border-jumas-green transition-all" 
-                      placeholder="seu@email.com" 
-                      required={authMode === 'register' || authMode === 'recover'}
-                    />
-                  </div>
-                </div>
+                <AuthField
+                  icon={Mail}
+                  label={t('auth.email')}
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  disabled={loading}
+                />
               )}
-
-              <div>
-                <label className="block text-[10px] font-bold text-text-secondary uppercase tracking-widest mb-1.5 ml-1">{t('profile.username')}</label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-text-secondary">
-                    <User size={18} />
-                  </div>
-                  <input 
-                    type="text" 
-                    value={username} 
-                    onChange={e => setUsername(e.target.value)} 
-                    className="w-full bg-bg-secondary/50 border border-white/5 text-text-primary rounded-2xl pl-11 pr-4 py-3 focus:outline-none focus:ring-2 focus:ring-jumas-green/50 focus:border-jumas-green transition-all" 
-                    placeholder={t('profile.username')} 
-                    required 
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold text-text-secondary uppercase tracking-widest mb-1.5 ml-1">
-                  {authMode === 'recover' ? 'Nova Senha' : t('profile.password')}
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-text-secondary">
-                    <Lock size={18} />
-                  </div>
-                  <input 
-                    type="password" 
-                    value={password} 
-                    onChange={e => setPassword(e.target.value)} 
-                    className="w-full bg-bg-secondary/50 border border-white/5 text-text-primary rounded-2xl pl-11 pr-4 py-3 focus:outline-none focus:ring-2 focus:ring-jumas-green/50 focus:border-jumas-green transition-all" 
-                    placeholder="••••••••" 
-                    required 
-                    minLength={6}
-                  />
-                </div>
-              </div>
 
               {authMode === 'register' && (
-                <div className="mt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowAdminField(!showAdminField)}
-                    className="text-[10px] font-bold text-jumas-green hover:underline flex items-center gap-1 uppercase tracking-widest"
-                  >
-                    <Shield size={14} />
-                    {showAdminField ? t('auth.hideAdminCode', { defaultValue: 'Ocultar código administrativo' }) : t('auth.showAdminCode', { defaultValue: 'Criar conta administrativa?' })}
-                  </button>
-                  
-                  {showAdminField && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      className="mt-2"
-                    >
-                      <label className="block text-[10px] font-bold text-text-secondary uppercase mb-1 ml-1 tracking-widest">{t('auth.adminCode', { defaultValue: 'Código de Administrador' })}</label>
-                      <input 
-                        type="password" 
-                        value={adminCode} 
-                        onChange={e => setAdminCode(e.target.value)} 
-                        className="w-full bg-bg-secondary/50 border border-white/5 text-text-primary rounded-2xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-jumas-green/50 focus:border-jumas-green transition-all" 
-                        placeholder={t('auth.secretCodePlaceholder', { defaultValue: 'Insira o código secreto' })} 
-                      />
-                    </motion.div>
-                  )}
-                </div>
+                <AuthField
+                  icon={User}
+                  label={t('profile.username')}
+                  type="text"
+                  name="username"
+                  maxLength={64}
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  disabled={loading}
+                />
               )}
 
-              <button 
-                type="submit" 
+              {authMode === 'login' && (
+                <AuthField
+                  icon={User}
+                  label={t('auth.identifier')}
+                  type="text"
+                  name="identifier"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  disabled={loading}
+                />
+              )}
+
+              {authMode !== 'recover' && (
+                <AuthField
+                  icon={Lock}
+                  name="password"
+                  type="password"
+                  label={authMode === 'reset' ? t('auth.newPassword') : t('auth.password')}
+                  autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
+                  placeholder={authMode === 'login' ? '••••••••' : t('auth.passwordHint')}
+                  minLength={authMode === 'login' ? undefined : 8}
+                  disabled={loading}
+                />
+              )}
+
+              <button
+                type="submit"
                 disabled={loading}
                 className="w-full mt-4 py-4 bg-gradient-to-r from-jumas-green/80 to-jumas-green text-white rounded-2xl hover:shadow-[0_0_20px_rgba(22,138,68,0.4)] transition-all font-bold tracking-widest uppercase text-xs flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
               >
                 {loading ? (
                   <>
                     <Loader2 size={18} className="animate-spin" />
-                    {t('common.wait', { defaultValue: 'Aguarde...' })}
+                    {t('common.wait')}
                   </>
-                ) : (
-                  authMode === 'login' ? t('auth.login') 
-                  : authMode === 'recover' ? 'Redefinir Senha' 
-                  : t('auth.register')
-                )}
+                ) : t(`auth.${screen.submit}`)}
               </button>
 
               <div className="mt-6 text-center flex flex-col gap-4">
                 {authMode === 'login' && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setAuthMode('recover');
-                      setError('');
-                    }}
+                    disabled={loading}
+                    onClick={() => changeMode('recover')}
                     className="text-[10px] text-text-secondary hover:text-jumas-green transition-colors font-bold uppercase tracking-widest"
                   >
-                    Esqueceu a senha?
+                    {t('auth.forgot')}
                   </button>
                 )}
                 <button
                   type="button"
-                  onClick={() => {
-                    setAuthMode(authMode === 'login' ? 'register' : 'login');
-                    setError('');
-                  }}
+                  disabled={loading}
+                  onClick={() => changeMode(authMode === 'login' ? 'register' : 'login')}
                   className="text-xs text-text-secondary hover:text-jumas-green transition-colors font-bold uppercase tracking-widest"
                 >
-                  {authMode === 'login' ? t('auth.noAccount', { defaultValue: 'Não tem uma conta? Cadastre-se' }) 
-                   : t('auth.hasAccount', { defaultValue: 'Já tem uma conta? Entre' })}
+                  {authMode === 'login' ? t('auth.noAccount')
+                    : authMode === 'register' ? t('auth.hasAccount') : t('auth.backToLogin')}
                 </button>
               </div>
             </form>

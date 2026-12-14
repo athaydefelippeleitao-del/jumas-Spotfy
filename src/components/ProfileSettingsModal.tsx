@@ -30,6 +30,10 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
   const [age, setAge] = useState(user?.age?.toString() || '');
   const [photoUrl, setPhotoUrl] = useState(user?.photoUrl || '');
   const [password, setPassword] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const changingAccess = !!password
+    || email.trim().toLowerCase() !== (user?.email || '').trim().toLowerCase()
+    || username.trim().toLowerCase() !== (user?.username || '').trim().toLowerCase();
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
   const [pendingLanguage, setPendingLanguage] = useState<string | null>(null);
@@ -81,7 +85,8 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
           city, 
           age: age ? parseInt(age) : null, 
           photoUrl,
-          password: password || undefined 
+          password: password || undefined,
+          currentPassword: changingAccess ? currentPassword : undefined
         })
       });
 
@@ -91,8 +96,10 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
         login(data.user);
         setMessage({ type: 'success', text: t('profile.success') });
         setPassword('');
+        setCurrentPassword('');
       } else {
-        setMessage({ type: 'error', text: data.error || t('profile.error') });
+        const text = data.code === 'currentPassword' ? t('profile.currentPasswordError') : data.error || t('profile.error');
+        setMessage({ type: 'error', text });
       }
     } catch (error) {
       setMessage({ type: 'error', text: t('profile.connError') });
@@ -316,6 +323,8 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary" size={18} />
                   <input
                     type="password"
+                    autoComplete="new-password"
+                    minLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={t('profile.passwordPlaceholder')}
@@ -324,6 +333,14 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                 </div>
               </div>
 
+              {changingAccess && (
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-bold text-text-secondary uppercase ml-1">{t('profile.currentPassword')}</span>
+                  <input type="password" autoComplete="current-password" required value={currentPassword}
+                    onChange={e => setCurrentPassword(e.target.value)}
+                    className="w-full bg-bg-secondary border border-border-color rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:ring-2 focus:ring-jumas-green/50" />
+                </label>
+              )}
               <button
                 type="submit"
                 disabled={loading}

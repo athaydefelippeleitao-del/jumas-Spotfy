@@ -1,7 +1,6 @@
-// JUMAS Cancioneiro - Service Worker v2 (Offline Support)
-const CACHE_VERSION = 'v2';
-const STATIC_CACHE = `jumas-static-${CACHE_VERSION}`;
-const API_CACHE = `jumas-api-${CACHE_VERSION}`;
+// JUMAS Cancioneiro - Service Worker
+const STATIC_CACHE = 'jumas-static-v2';
+const API_CACHE = 'jumas-api-v3';
 
 // Assets estáticos para cache no install
 const STATIC_ASSETS = [
@@ -38,7 +37,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== STATIC_CACHE && key !== API_CACHE)
+          .filter((key) => key.startsWith('jumas-api-') && key !== API_CACHE)
           .map((key) => caches.delete(key))
       )
     ).then(() => self.clients.claim())
@@ -56,13 +55,15 @@ self.addEventListener('fetch', (event) => {
   // Ignorar requests para outras origens (ex: Supabase Storage)
   if (url.origin !== self.location.origin) return;
 
-  const isCacheableApi = CACHEABLE_APIS.some((api) => url.pathname.startsWith(api));
+  const isCacheableApi = CACHEABLE_APIS.includes(url.pathname);
   const isAppShell = url.pathname === '/' || url.pathname === '/index.html';
   const isStaticAsset = url.pathname.match(/\.(js|css|png|jpg|jpeg|svg|ico|woff|woff2|ttf)$/);
 
   if (isCacheableApi) {
     // API: Network-first com fallback para cache
-    event.respondWith(networkFirstApi(request));
+    event.respondWith(networkFirstApi(event));
+  } else if (url.pathname.startsWith('/api/')) {
+    return;
   } else if (isAppShell) {
     event.respondWith(currentAppShell(request));
   } else if (isStaticAsset) {
@@ -90,13 +91,23 @@ async function currentAppShell(request) {
 }
 
 // ─── Estratégia: Network-first para APIs ─────────────────────────────────
-async function networkFirstApi(request) {
+async function cachePublicData(cache, request, response) {
+  if (new URL(request.url).pathname === '/api/songs') {
+    // O cache do service worker é compartilhado por todas as contas da origem.
+    const { songs } = await response.json();
+    for (const song of songs) delete song.isFavorite;
+    response = Response.json({ songs }, { headers: { 'X-Offline': 'true' } });
+  }
+  await cache.put(request, response);
+}
+
+async function networkFirstApi(event) {
+  const { request } = event;
   const cache = await caches.open(API_CACHE);
   try {
     const networkResponse = await fetch(request);
     if (networkResponse.ok) {
-      // Salvar resposta no cache (clone porque o body só pode ser lido uma vez)
-      cache.put(request, networkResponse.clone());
+      event.waitUntil(cachePublicData(cache, request, networkResponse.clone()).catch(() => {}));
     }
     return networkResponse;
   } catch (err) {

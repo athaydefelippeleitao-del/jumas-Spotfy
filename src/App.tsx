@@ -14,6 +14,19 @@ import { motion, AnimatePresence } from 'motion/react';
 
 export default function App() {
   const { user, loading: authLoading } = useAuth();
+  const [resetToken, setResetToken] = React.useState<string>();
+
+  useEffect(() => {
+    function openRecoveryLink() {
+      const token = new URLSearchParams(window.location.hash.slice(1)).get('redefinir-senha');
+      if (!token) return;
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+      setResetToken(token);
+    }
+    openRecoveryLink();
+    window.addEventListener('hashchange', openRecoveryLink);
+    return () => window.removeEventListener('hashchange', openRecoveryLink);
+  }, []);
 
   useEffect(() => {
     // Fetch app icon and set as favicon (fire and forget)
@@ -55,7 +68,7 @@ export default function App() {
       <AnimatePresence mode="wait">
         {authLoading ? (
           <LoadingScreen key="loading" />
-        ) : !user ? (
+        ) : !user || resetToken ? (
           <motion.div
             key="login"
             initial={{ opacity: 0 }}
@@ -64,7 +77,7 @@ export default function App() {
             transition={{ duration: 0.6 }}
             className="flex-1 flex flex-col min-h-screen"
           >
-            <AuthModal isOpen={true} onClose={() => {}} isFullScreen={true} />
+            <AuthModal isOpen onClose={() => setResetToken(undefined)} isFullScreen resetToken={resetToken} />
           </motion.div>
         ) : (
           <motion.div 
@@ -74,7 +87,7 @@ export default function App() {
             transition={{ duration: 0.6 }}
             className="flex-1 flex flex-col min-h-screen"
           >
-            <Songbook />
+            <Songbook key={user.id} />
           </motion.div>
         )}
       </AnimatePresence>

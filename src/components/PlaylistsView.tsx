@@ -17,13 +17,14 @@ interface PlaylistsViewProps {
   onSelectPlaylist: (id: string | null) => void;
   onSelectSong: (id: string) => void;
   selectedPlaylistId: string | null;
+  recentSongIds: string[];
   songs: any[];
   artists: any[];
   playlists: Playlist[];
   setPlaylists: React.Dispatch<React.SetStateAction<Playlist[]>>;
 }
 
-export const PlaylistsView: React.FC<PlaylistsViewProps> = ({ onSelectPlaylist, onSelectSong, selectedPlaylistId, songs, artists, playlists, setPlaylists }) => {
+export const PlaylistsView: React.FC<PlaylistsViewProps> = ({ onSelectPlaylist, onSelectSong, selectedPlaylistId, recentSongIds, songs, artists, playlists, setPlaylists }) => {
   const { t } = useTranslation();
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState('');
@@ -108,15 +109,14 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({ onSelectPlaylist, 
       };
       fetchPlaylistSongs();
     } else if (selectedPlaylistId === 'recentes') {
-      const recentIds = JSON.parse(localStorage.getItem('recentSongIds') || '[]');
-      const uniqueRecentIds = Array.from(new Set(recentIds)) as string[];
+      const uniqueRecentIds = Array.from(new Set(recentSongIds));
       setPlaylistSongs(uniqueRecentIds.map((id: string) => songs.find(s => s.id === id)).filter(Boolean));
     } else if (selectedPlaylistId === 'favoritas') {
       setPlaylistSongs(songs.filter(s => s.isFavorite));
     } else {
       setPlaylistSongs([]);
     }
-  }, [selectedPlaylistId, songs]);
+  }, [selectedPlaylistId, songs, recentSongIds]);
 
   const handleAddSongToPlaylist = async (songId: string) => {
     try {
@@ -167,7 +167,6 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({ onSelectPlaylist, 
   };
 
   const favoritesCount = songs.filter(s => s.isFavorite).length;
-  const recentSongIds = JSON.parse(localStorage.getItem('recentSongIds') || '[]');
   const recentCount = recentSongIds.length;
 
   const filteredSearchSongs = songs.filter(s => 

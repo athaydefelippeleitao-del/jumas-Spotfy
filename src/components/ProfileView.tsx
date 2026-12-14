@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { User, Mail, Lock, Shield, Loader2, Save, Settings as SettingsIcon, Users, ChevronRight, LogOut, Book, Plus, MapPin, Calendar, Camera } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
+import { useTranslation } from 'react-i18next';
 
 interface ProfileViewProps {
   onOpenUserManagement: () => void;
@@ -19,12 +20,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenAdminSettings
 }) => {
   const { user, login, logout } = useAuth();
+  const { t } = useTranslation();
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
   const [city, setCity] = useState(user?.city || '');
   const [age, setAge] = useState(user?.age?.toString() || '');
   const [photoUrl, setPhotoUrl] = useState(user?.photoUrl || '');
   const [password, setPassword] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const changingAccess = !!password || email.trim().toLowerCase() !== (user?.email || '').trim().toLowerCase();
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -60,7 +64,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           city, 
           age: age ? parseInt(age) : null, 
           photoUrl,
-          password: password || undefined 
+          password: password || undefined,
+          currentPassword: changingAccess ? currentPassword : undefined
         })
       });
 
@@ -70,8 +75,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         login(data.user);
         setMessage({ type: 'success', text: 'Perfil atualizado com sucesso!' });
         setPassword('');
+        setCurrentPassword('');
       } else {
-        setMessage({ type: 'error', text: data.error || 'Erro ao atualizar perfil' });
+        const text = data.code === 'currentPassword' ? t('profile.currentPasswordError') : data.error || t('profile.error');
+        setMessage({ type: 'error', text });
       }
     } catch (error) {
       setMessage({ type: 'error', text: 'Erro de conexão' });
@@ -233,6 +240,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary" size={18} />
                 <input
                   type="password"
+                  autoComplete="new-password"
+                  minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Deixe em branco para manter a atual"
@@ -241,6 +250,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             </div>
 
+            {changingAccess && (
+              <label className="block space-y-1.5">
+                <span className="text-xs font-bold text-text-secondary uppercase ml-1">{t('profile.currentPassword')}</span>
+                <input type="password" autoComplete="current-password" required value={currentPassword}
+                  onChange={e => setCurrentPassword(e.target.value)}
+                  className="w-full bg-bg-secondary border border-border-color rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:ring-2 focus:ring-jumas-green/50" />
+              </label>
+            )}
             <button
               type="submit"
               disabled={loading}
@@ -321,7 +338,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 className="w-full flex items-center gap-3 p-4 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/10 rounded-2xl transition-all font-bold text-sm"
               >
                 <LogOut size={20} />
-                Sair da Conta
+              {t('profile.logout')}
               </button>
             </div>
           </div>
