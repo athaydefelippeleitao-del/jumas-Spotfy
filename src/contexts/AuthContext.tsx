@@ -16,6 +16,7 @@ interface AuthContextType {
   loading: boolean;
   login: (user: User) => void;
   logout: () => void;
+  syncSession: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -125,6 +126,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
+  // A leitura de uma cifra pode durar vários minutos sem outra chamada à API.
+  useEffect(() => {
+    if (!user) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let pending = false;
+    const checkActivity = async () => {
+      if (pending || document.hidden || !navigator.onLine || pendingLogout.current) return;
+      pending = true;
+      try {
+        const response = await fetch('/api/auth/session', { signal, cache: 'no-store' });
+        if (signal.aborted) return;
+        if (response.status === 401 || response.status === 403) {
+          await syncSession();
+        } else if (response.ok) {
+          const account = await response.json();
+          if (!signal.aborted && (account.id !== user.id || account.role !== user.role)) await syncSession();
+        }
+      } catch {
+        // Uma falha de rede transitória não encerra a leitura offline.
+      } finally {
+        pending = false;
+      }
+    };
+    const timer = window.setInterval(checkActivity, 60000);
+    document.addEventListener('visibilitychange', checkActivity);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', checkActivity);
+    };
+  }, [user]);
+
   const login = (userData: User) => {
     request.current?.abort();
     pendingLogout.current = false;
@@ -141,7 +175,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, syncSession }}>
       {children}
     </AuthContext.Provider>
   );

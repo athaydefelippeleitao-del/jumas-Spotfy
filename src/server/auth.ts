@@ -283,10 +283,19 @@ export function installAuth(app: Express, db: SupabaseClient) {
     res.json({ user: profile(res.locals.account) });
   });
 
+  app.get('/api/auth/session', requireUser, (_req, res) => {
+    const { id, role } = res.locals.account;
+    res.json({ id, role });
+  });
+
   async function updateProfile(req: Request, res: Response, admin: boolean) {
     const body = req.body;
     const id = admin ? Number(req.params.id) : res.locals.account.id;
     const current: Account = res.locals.account;
+    const ownAccount = id === current.id;
+    if (ownAccount && body.role !== undefined && body.role !== current.role) {
+      return fail(res, 403, 'denied');
+    }
     const changes: Partial<Account> = {};
     if (body.name !== undefined) {
       const name = clean(body.name);
@@ -305,7 +314,7 @@ export function installAuth(app: Express, db: SupabaseClient) {
       if (await alreadyUsed('username', username, id)) return fail(res, 409, 'duplicate');
       changes.username = username;
     }
-    if (!admin && (body.password || changes.email || changes.username)) {
+    if (ownAccount && (body.password || changes.email || changes.username)) {
       if (typeof body.currentPassword !== 'string' || !await bcrypt.compare(body.currentPassword, current.password)) {
         return fail(res, 403, 'currentPassword');
       }
@@ -320,14 +329,15 @@ export function installAuth(app: Express, db: SupabaseClient) {
     }
     if (body.city !== undefined) changes.city = body.city;
     if (body.age !== undefined) changes.age = body.age;
-    if (body.photoUrl !== undefined) changes.photoUrl = body.photoUrl;
+    // O endereço interno da miniatura é só para leitura, inclusive em clientes antigos.
+    if (body.photoUrl !== undefined && body.photoUrl !== `/api/users/${id}/photo`) changes.photoUrl = body.photoUrl;
     let query = db.from('users').update(changes).eq('id', id);
-    if (!admin) query = query.eq('password', current.password);
+    if (ownAccount) query = query.eq('password', current.password);
     const { data, error } = await query.select(accountFields).maybeSingle();
     if (error) throw error;
     if (!data) return admin ? fail(res, 404, 'notFound') : fail(res, 401, 'unauthorized');
     const updated = data as unknown as Account;
-    if (admin) return res.json({ success: true, user: profile(updated) });
+    if (!ownAccount) return res.json({ success: true, user: profile(updated) });
     return startSession(req, res, updated);
   }
 

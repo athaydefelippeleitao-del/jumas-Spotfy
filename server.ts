@@ -133,15 +133,46 @@ const PORT = 3000;
   // User management routes
   app.get("/api/users", isAdmin, async (req, res) => {
     try {
-      const { data: users, error } = await supabase
-        .from('users')
-        .select('id, username, email, name, role, last_active, city, age, photoUrl')
-        .order('id', { ascending: false });
-      
-      if (error) throw error;
+      // Fotos antigas ficam em base64. Carregue só as imagens visíveis, fora da lista.
+      const users = [];
+      const pageSize = 500;
+      let before: number | undefined;
+      for (;;) {
+        let query = supabase.from('users').select('id,username,email,name,role,last_active,city,age')
+          .order('id', { ascending: false }).limit(pageSize);
+        if (before !== undefined) query = query.lt('id', before);
+        const { data, error } = await query;
+        if (error) throw error;
+        if (!data.length) break;
+        const ids = data.map((account: { id: number }) => account.id);
+        const photos = await supabase.from('users').select('id')
+          .lte('id', ids[0]).gte('id', ids[ids.length - 1]).not('photoUrl', 'is', null).neq('photoUrl', '');
+        if (photos.error) throw photos.error;
+        const hasPhoto = new Set(photos.data.map((row: { id: number }) => row.id));
+        for (const account of data) {
+          users.push({ ...account, photoUrl: hasPhoto.has(account.id) ? `/api/users/${account.id}/photo` : null });
+        }
+        if (data.length < pageSize) break;
+        before = ids[ids.length - 1];
+      }
       res.json({ users });
     } catch (error) {
       res.status(500).json({ error: "Erro ao buscar usuários" });
+    }
+  });
+
+  app.get('/api/users/:id/photo', isAdmin, async (req, res) => {
+    try {
+      const { data, error } = await supabase.from('users').select('photoUrl').eq('id', req.params.id).maybeSingle();
+      if (error) throw error;
+      const url = data?.photoUrl || '';
+      const image = /^data:(image\/(?:jpeg|jpg|png|webp|gif|avif));base64,/i.exec(url);
+      res.set('X-Content-Type-Options', 'nosniff');
+      if (image) return res.type(image[1]).send(Buffer.from(url.slice(image[0].length), 'base64'));
+      if (/^https?:\/\//i.test(url)) return res.redirect(302, url);
+      return res.sendStatus(404);
+    } catch {
+      return res.sendStatus(503);
     }
   });
 
@@ -606,19 +637,19 @@ const PORT = 3000;
     const { id } = req.params;
     const { role } = req.body;
 
+    if (Number(id) === res.locals.account.id) {
+      return res.status(403).json({ error: 'Você não pode mudar sua própria permissão.' });
+    }
     if (!['admin', 'user'].includes(role)) {
       return res.status(400).json({ error: "Papel inválido" });
     }
 
     try {
-      const { data: user, error: getError } = await supabase.from('users').select('username').eq('id', id).single();
-      if (getError || !user) return res.status(404).json({ error: "Usuário não encontrado" });
-
-      console.log(`[ADMIN ACTION] User ${res.locals.account.username} is toggling role of user ${user.username} (id ${id}) to ${role}`);
-      
-      const { error } = await supabase.from('users').update({ role }).eq('id', id);
+      const { data: user, error } = await supabase.from('users').update({ role }).eq('id', id)
+        .select('id,role').maybeSingle();
       if (error) throw error;
-      res.json({ success: true });
+      if (!user) return res.status(404).json({ error: "Usuário não encontrado" });
+      res.json({ success: true, user });
     } catch (error) {
       console.error("Error toggling user role:", error);
       res.status(500).json({ error: "Erro ao atualizar papel" });
@@ -629,27 +660,26 @@ const PORT = 3000;
     const { id } = req.params;
     const adminId = res.locals.account.id;
 
-    if (parseInt(id) === adminId) {
+    if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0) return res.sendStatus(400);
+    if (Number(id) === adminId) {
       return res.status(400).json({ error: "Você não pode excluir sua própria conta." });
     }
 
     try {
-      const { data: user, error: getError } = await supabase.from('users').select('username, role').eq('id', id).single();
-      if (getError || !user) return res.status(404).json({ error: "Usuário não encontrado" });
-
-      console.log(`[ADMIN ACTION] User ${res.locals.account.username} is deleting account of user ${user.username} (id ${id})`);
-
-      // Clean up related data
-      await supabase.from('user_favorites').delete().eq('userId', id);
-      const { data: playlists } = await supabase.from('playlists').select('id').eq('userId', id);
-      if (playlists && playlists.length > 0) {
-        const playlistIds = playlists.map((p: any) => p.id);
-        await supabase.from('playlist_songs').delete().in('playlistId', playlistIds);
-        await supabase.from('playlists').delete().eq('userId', id);
+      // Preferir a exclusão em uma transação quando o banco já tem ON DELETE CASCADE.
+      const remove = () => supabase.from('users').delete().eq('id', id).select('id').maybeSingle();
+      let result = await remove();
+      if (result.error?.code === '23503') {
+        // Bancos anteriores ao cascade em playlists e favoritos.
+        const playlists = await supabase.from('playlists').delete().eq('userId', id);
+        if (playlists.error) throw playlists.error;
+        const favorites = await supabase.from('user_favorites').delete().eq('userId', id);
+        if (favorites.error) throw favorites.error;
+        result = await remove();
       }
-
-      const { error } = await supabase.from('users').delete().eq('id', id);
+      const { error, data } = result;
       if (error) throw error;
+      if (!data) return res.status(404).json({ error: 'Usuário não encontrado' });
 
       res.json({ success: true });
     } catch (error) {

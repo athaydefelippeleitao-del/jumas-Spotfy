@@ -33,6 +33,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
+  // O administrador também pode atualizar o próprio perfil no painel de contas.
+  React.useEffect(() => {
+    setName(user?.name || '');
+    setEmail(user?.email || '');
+    setCity(user?.city || '');
+    setAge(user?.age?.toString() || '');
+    setPhotoUrl(user?.photoUrl || '');
+  }, [user?.name, user?.email, user?.city, user?.age, user?.photoUrl]);
+
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -279,7 +288,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   >
                     <div className="flex items-center gap-3 text-jumas-green">
                       <Users size={20} />
-                      <span className="font-bold text-sm">Gerenciar Contas</span>
+                      <span className="font-bold text-sm">{t('users.manage')}</span>
                     </div>
                     <Shield size={18} className="text-jumas-green opacity-50 group-hover:opacity-100 transition-opacity" />
                   </button>

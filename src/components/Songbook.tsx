@@ -846,10 +846,9 @@ export const Songbook: React.FC = () => {
         onUpdateSongs={setSongs}
       />
 
-      <UserManagementModal
-        isOpen={isManageUsersModalOpen}
-        onClose={() => setIsManageUsersModalOpen(false)}
-      />
+      {isAdmin && isManageUsersModalOpen && (
+        <UserManagementModal onClose={() => setIsManageUsersModalOpen(false)} />
+      )}
 
       <AdminSettingsModal
         isOpen={isAdminSettingsModalOpen}
