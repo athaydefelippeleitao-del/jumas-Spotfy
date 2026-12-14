@@ -48,6 +48,26 @@ function invalidateCache(...keys: string[]) {
   keys.forEach(k => memCache.delete(k));
 }
 
+async function readSongPages(userId?: number) {
+  const forFavorites = userId !== undefined;
+  const key = forFavorites ? 'songId' : 'id';
+  const pageSize = 500;
+  const rows = [];
+  let lastId: number | undefined;
+  for (;;) {
+    let query = forFavorites
+      ? supabase.from('user_favorites').select('songId').eq('userId', userId)
+      : supabase.from('songs').select('*');
+    query = query.order(key).limit(pageSize);
+    if (lastId !== undefined) query = query.gt(key, lastId);
+    const { data, error } = await query;
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < pageSize) return rows;
+    lastId = data[data.length - 1][key];
+  }
+}
+
 class SongCoverError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
@@ -503,7 +523,7 @@ const PORT = 3000;
       await supabase.from('songs').delete().eq('songbookId', id);
       const { error } = await supabase.from('songbooks').delete().eq('id', id);
       if (error) throw error;
-      invalidateCache('songbooks', 'songs');
+      invalidateCache('songbooks', 'songs_base');
       res.json({ success: true });
     } catch (error) {
       res.status(500).json({ error: "Erro ao excluir cancioneiro" });
@@ -526,21 +546,16 @@ const PORT = 3000;
       // Cache base songs (sem favoritos — favoritos são por usuário)
       let songs = getCached('songs_base');
       if (!songs) {
-        const { data, error } = await supabase.from('songs').select('*');
-        if (error) throw error;
-        songs = data;
+        songs = await readSongPages();
         setCache('songs_base', songs);
       }
 
-      let favoriteSongIds: any[] = [];
-      if (userId) {
-        const { data: favorites } = await supabase.from('user_favorites').select('songId').eq('userId', userId);
-        favoriteSongIds = favorites?.map(f => f.songId) || [];
-      }
+      const favorites = userId == null ? [] : await readSongPages(userId);
+      const favoriteSongIds = new Set(favorites.map(f => f.songId));
 
       const mappedSongs = songs.map((song: any) => ({
         ...song,
-        isFavorite: favoriteSongIds.includes(song.id),
+        isFavorite: favoriteSongIds.has(song.id),
         videoUrls: song.videoUrls || []
       }));
 
@@ -973,7 +988,7 @@ const PORT = 3000;
     try {
       const { data: artists } = await supabase.from('artists').select('*');
       const { data: songbooks } = await supabase.from('songbooks').select('*');
-      const { data: songs } = await supabase.from('songs').select('*');
+      const songs = await readSongPages();
       const { data: academy } = await supabase.from('academy').select('*');
       const { data: playlists } = await supabase.from('playlists').select('*');
       const { data: playlist_songs } = await supabase.from('playlist_songs').select('*');

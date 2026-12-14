@@ -69,9 +69,17 @@ function parseChordLine(line: string, fingerings: Fingerings): ChordPart[] | nul
   const prefix = section?.[0] || '';
   const parts: ChordPart[] = prefix ? [{ text: prefix }] : [];
   let containsChord = false;
-  const tokens = line.slice(prefix.length).match(/Intro[ \t]+\(Final[ \t]+(?=[A-G][^\s()]*\))|[–-][ \t]+en[ \t]+(?=[A-G][#b]?\))|\(\d+[ªº]\.?\s+vez:\s*|\s+|\S+(?:[ \t]+\/[A-G][#b]?(?=\s|$))?/gi) || [];
+  const tokens = line.slice(prefix.length).match(/Intro[ \t]+\(Final[ \t]+(?=[A-G][^\s()]*\))|[–-][ \t]+en[ \t]+(?=[A-G][#b]?\))|\((?:final:|en)[ \t]+(?=[A-G][^\s()]*\))|\(sube[ \t]+tono\)|\(\d+[ªº]\.?\s+vez:\s*|\s+|\S+(?:[ \t]+\/[A-G][#b]?(?=\s|$))?/gi) || [];
+  let unresolved = false;
   for (const token of tokens) {
-    if (containsChord && /^(?:Intro(?:[ \t]+\(Final[ \t]+)?|[–-][ \t]+en[ \t]+)$/i.test(token)) {
+    if (containsChord && /^(?:Intro(?:[ \t]+\(Final[ \t]+)?|Intr\.|[–-][ \t]+en[ \t]+|\((?:final:|en)[ \t]+|\(sube[ \t]+tono\))$/i.test(token)) {
+      parts.push({ text: token });
+      continue;
+    }
+    // These spellings occur between normal chord symbols in the printed book.
+    // Retain the text without offering an unverified fingering.
+    if (['Fe', 'R9', 'RMI'].includes(token)) {
+      unresolved = true;
       parts.push({ text: token });
       continue;
     }
@@ -82,10 +90,10 @@ function parseChordLine(line: string, fingerings: Fingerings): ChordPart[] | nul
         continue;
       }
       // Parentheses may enclose passing chords or be part of the chord itself, e.g. C#m7(b5).
-      const opening = text.match(/^\(*/)?.[0] || '';
+      const opening = text.match(/^(?:\(*\*?(?=[A-G])|\(+)/)?.[0] || '';
       const bare = text.slice(opening.length);
       let end = bare.length;
-      while (end > 0 && bare[end - 1] === ')' && !isChord(bare.slice(0, end))) end--;
+      while (end > 0 && /[),./]/.test(bare[end - 1]) && !isChord(bare.slice(0, end))) end--;
       const label = bare.slice(0, end);
       const chord = label.replace(/[ \t]+(?=\/)/g, '');
       if (!isChord(chord)) return null;
@@ -95,6 +103,7 @@ function parseChordLine(line: string, fingerings: Fingerings): ChordPart[] | nul
       containsChord = true;
     }
   }
+  if (unresolved && parts.filter(part => part.chord).length < 2) return null;
   return containsChord ? parts : null;
 }
 

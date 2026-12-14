@@ -101,6 +101,11 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({ base64Url }) => {
         <Document
           file={base64Url}
           onLoadSuccess={onDocumentLoadSuccess}
+          onItemClick={({ pageNumber: destination }) => {
+            if (destination != null && numPages != null && destination >= 1 && destination <= numPages) {
+              setPageNumber(destination);
+            }
+          }}
           loading={
             <div className="flex flex-col items-center justify-center h-64 text-text-secondary">
               <Loader2 size={32} className="animate-spin mb-4 text-jumas-green" />
