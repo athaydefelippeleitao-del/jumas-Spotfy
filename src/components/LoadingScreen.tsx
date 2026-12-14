@@ -4,8 +4,7 @@ import { Crown } from 'lucide-react';
 
 const portrait = '/mae-rainha.jpg';
 
-export function LoadingScreen() {
-  const { t } = useTranslation();
+export function useOpeningImage() {
   const [image, setImage] = useState(portrait);
 
   useEffect(() => {
@@ -19,16 +18,32 @@ export function LoadingScreen() {
     return () => controller.abort();
   }, []);
 
+  return image;
+}
+
+export function OpeningBrand({ image }: { image: string }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <div className="medallion">
+        <Crown aria-hidden size={32} strokeWidth={1.45} />
+        <img src={image} alt="Mater Ter Admirabilis" referrerPolicy="no-referrer"
+          onError={event => {
+            if (event.currentTarget.getAttribute('src') !== portrait) event.currentTarget.src = portrait;
+          }} />
+      </div>
+      <h1>{t('library.title')}</h1>
+      <p>{t('library.identity')}</p>
+    </>
+  );
+}
+
+export function LoadingScreen({ image }: { image: string }) {
+  const { t } = useTranslation();
   return (
     <main className="opening" role="status" aria-live="polite">
       <div className="opening-inner">
-        <div className="medallion">
-          <Crown aria-hidden size={32} strokeWidth={1.45} />
-          <img src={image} alt="Mater Ter Admirabilis" referrerPolicy="no-referrer"
-            onError={() => setImage(portrait)} />
-        </div>
-        <h1>{t('library.title')}</h1>
-        <p>{t('library.identity')}</p>
+        <OpeningBrand image={image} />
         <div className="opening-progress" aria-hidden="true" />
         <span className="sr-only">{t('library.opening')}</span>
       </div>

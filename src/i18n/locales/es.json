@@ -32,8 +32,11 @@
     "email": "Correo electrónico",
     "welcomeBack": "Bienvenido de nuevo",
     "createAccount": "Cree su cuenta",
-    "loginSubtitle": "Entre para acceder al Cancionero",
-    "registerSubtitle": "Forme parte de nuestra comunidad",
+    "emailExample": "nombre@ejemplo.com",
+    "usernameHint": "Elija su usuario",
+    "identifierHint": "Su correo o usuario",
+    "showPassword": "Mostrar contraseña",
+    "hidePassword": "Ocultar contraseña",
     "identifier": "Correo electrónico o nombre de usuario",
     "forgot": "¿Olvidó su contraseña?",
     "recover": "Recuperar contraseña",
@@ -43,7 +46,7 @@
     "reset": "Restablecer contraseña",
     "resetSubtitle": "Elija una nueva contraseña para su cuenta.",
     "newPassword": "Nueva contraseña",
-    "passwordHint": "Al menos 8 caracteres",
+    "passwordHint": "Mín. 8 caracteres",
     "passwordChanged": "Contraseña actualizada. Inicie sesión con la nueva contraseña.",
     "backToLogin": "Volver al inicio de sesión",
     "errors": {
@@ -58,8 +61,9 @@
       "unavailable": "No se pudo completar la solicitud. Revise su conexión e inténtelo de nuevo.",
       "required": "Complete todos los campos."
     },
-    "noAccount": "¿No tiene una cuenta? Regístrese",
-    "hasAccount": "¿Ya tiene una cuenta? Entre"
+    "noAccount": "¿No tiene una cuenta?",
+    "signUp": "Regístrese",
+    "hasAccount": "¿Ya tiene una cuenta?"
   },
   "users": {
     "manage": "Gestionar Cuentas",

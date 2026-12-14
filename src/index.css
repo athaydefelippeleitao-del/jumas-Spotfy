@@ -1,6 +1,7 @@
 @import "@fontsource/spectral/latin-600.css";
 @import "tailwindcss";
 @import "./library.css";
+@import "./access.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

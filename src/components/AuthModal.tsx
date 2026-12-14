@@ -1,22 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Mail, Lock, User, Loader2, ChevronLeft, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, Lock, Mail, User, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
+import { OpeningBrand } from './LoadingScreen';
 import { Logo } from './Logo';
 
 interface AuthModalProps {
-  isOpen: boolean;
+  image: string;
   onClose: () => void;
-  isFullScreen?: boolean;
   resetToken?: string;
 }
 
 const screens = {
-  login: { endpoint: 'login', title: 'welcomeBack', subtitle: 'loginSubtitle', submit: 'login' },
-  register: { endpoint: 'register', title: 'createAccount', subtitle: 'registerSubtitle', submit: 'register' },
-  recover: { endpoint: 'forgot-password', title: 'recover', subtitle: 'recoverSubtitle', submit: 'sendLink' },
-  reset: { endpoint: 'reset-password', title: 'reset', subtitle: 'resetSubtitle', submit: 'reset' },
+  login: { endpoint: 'login', title: 'welcomeBack', submit: 'login' },
+  register: { endpoint: 'register', title: 'createAccount', submit: 'register' },
+  recover: { endpoint: 'forgot-password', title: 'recover', submit: 'sendLink' },
+  reset: { endpoint: 'reset-password', title: 'reset', submit: 'reset' },
 };
 
 type AuthFieldProps = React.InputHTMLAttributes<HTMLInputElement> & {
@@ -25,31 +24,30 @@ type AuthFieldProps = React.InputHTMLAttributes<HTMLInputElement> & {
   icon: LucideIcon;
 };
 
-function AuthField({ name, label, icon: Icon, ...props }: AuthFieldProps) {
+function AuthField({ name, label, icon: Icon, type, ...props }: AuthFieldProps) {
+  const { t } = useTranslation();
+  const [visible, setVisible] = useState(false);
   const id = `auth-${name}`;
+  const isPassword = type === 'password';
+
   return (
-    <div>
-      <label htmlFor={id} className="block text-[10px] font-bold text-text-secondary uppercase tracking-widest mb-1.5 ml-1">
-        {label}
-      </label>
-      <div className="relative">
-        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-text-secondary">
-          <Icon size={18} />
-        </div>
-        <input
-          id={id}
-          name={name}
-          required
-          placeholder={label}
-          className="w-full bg-bg-secondary/50 border border-white/5 text-text-primary rounded-2xl pl-11 pr-4 py-3 focus:outline-none focus:ring-2 focus:ring-jumas-green/50 focus:border-jumas-green transition-all"
-          {...props}
-        />
+    <div className="access-field">
+      <label htmlFor={id}>{label}</label>
+      <div className="access-input">
+        <Icon size={18} aria-hidden="true" />
+        <input id={id} name={name} required type={isPassword && visible ? 'text' : type} {...props} />
+        {isPassword && (
+          <button type="button" aria-label={t(visible ? 'auth.hidePassword' : 'auth.showPassword')}
+            onClick={() => setVisible(previous => !previous)} disabled={props.disabled}>
+            {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+          </button>
+        )}
       </div>
     </div>
   );
 }
 
-export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, isFullScreen, resetToken }) => {
+export function AuthModal({ image, onClose, resetToken }: AuthModalProps) {
   const { t, i18n } = useTranslation();
   const { user, login, logout } = useAuth();
   const [mode, setMode] = useState<'login' | 'register' | 'recover'>('login');
@@ -59,8 +57,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, isFullScr
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
   const feedback = useRef<HTMLDivElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const [loadingImage, setLoadingImage] = useState("https://i0.wp.com/schoenstatt.org.br/wp-content/uploads/2017/10/Mater-Admirabilis.jpg?fit=400%2C400&ssl=1");
+  const panel = useRef<HTMLElement>(null);
 
   useEffect(() => {
     panel.current?.scrollTo(0, 0);
@@ -69,26 +66,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, isFullScr
   useEffect(() => {
     if (error || notice) feedback.current?.scrollIntoView({ block: 'nearest' });
   }, [error, notice, authMode]);
-
-  useEffect(() => {
-    if (isOpen) {
-      const fetchLoadingImage = (retries = 3) => {
-        fetch('/api/settings/loading-image')
-          .then(res => res.json())
-          .then(data => {
-            if (data.url) setLoadingImage(data.url);
-          })
-          .catch(err => {
-            if (retries > 0) {
-              setTimeout(() => fetchLoadingImage(retries - 1), 1000);
-            } else {
-              console.error('Error fetching loading image after retries:', err);
-            }
-          });
-      };
-      fetchLoadingImage();
-    }
-  }, [isOpen]);
 
   const changeMode = (next: typeof mode) => {
     setError('');
@@ -153,228 +130,94 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, isFullScr
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className={isFullScreen ? "fixed inset-0 z-[100] flex items-center justify-center overflow-hidden" : "fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6"}>
-          {/* Background Image with Overlay (Same as LoadingScreen) */}
-          <div className="absolute inset-0 z-0">
-            <div className="absolute inset-0 bg-[#1a1a1a]" />
-            <img 
-              src="https://images.unsplash.com/photo-1519751138087-5bf79df62d5b?auto=format&fit=crop&w=1920&h=1080&blur=50" 
-              alt=""
-              className="w-full h-full object-cover opacity-40 mix-blend-overlay"
-              referrerPolicy="no-referrer"
-            />
-            <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/60" />
-          </div>
-
-          {/* Background Effects */}
-          <div className="absolute inset-0 overflow-hidden pointer-events-none">
-            <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-jumas-green/5 blur-[120px] rounded-full" />
-            <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-jumas-green/5 blur-[120px] rounded-full" />
-          </div>
-
-          {!isFullScreen && (
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={loading ? undefined : onClose}
-              className="absolute inset-0 bg-black/40 backdrop-blur-sm z-10"
-            />
-          )}
-          
-          <motion.div
-            ref={panel}
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="relative w-full max-w-md bg-bg-primary/80 backdrop-blur-xl rounded-[2rem] shadow-2xl border border-white/10 max-h-full overflow-y-auto custom-scrollbar z-20"
-          >
-            <div className="p-8 flex flex-col items-center gap-6 relative">
-              {/* Language Toggle in Auth */}
-              <div className="absolute top-8 right-8 flex items-center bg-white/5 backdrop-blur-md rounded-xl p-1 border border-white/10">
-                <button
-                  type="button"
-                  onClick={() => i18n.changeLanguage('pt')}
-                  className={`w-7 h-7 flex items-center justify-center rounded-lg text-[10px] font-bold transition-all ${
-                    (i18n.language || 'es').startsWith('pt')
-                      ? 'bg-jumas-green text-white shadow-sm'
-                      : 'text-text-secondary hover:text-text-primary'
-                  }`}
-                >
-                  PT
-                </button>
-                <button
-                  type="button"
-                  onClick={() => i18n.changeLanguage('es')}
-                  className={`w-7 h-7 flex items-center justify-center rounded-lg text-[10px] font-bold transition-all ${
-                    (i18n.language || 'es').startsWith('es')
-                      ? 'bg-jumas-green text-white shadow-sm'
-                      : 'text-text-secondary hover:text-text-primary'
-                  }`}
-                >
-                  ES
-                </button>
-              </div>
-
-              {authMode !== 'login' && (
-                <button 
-                  type="button"
-                  disabled={loading}
-                  onClick={() => changeMode('login')}
-                  className="absolute top-8 left-8 p-2 text-text-secondary hover:text-jumas-green transition-colors bg-white/5 rounded-full"
-                  title={t('auth.backToLogin')}
-                >
-                  <ChevronLeft size={20} />
-                </button>
-              )}
-              <div className="relative">
-                <motion.div 
-                  className="absolute inset-0 bg-jumas-green/20 blur-3xl rounded-full"
-                  animate={{ 
-                    scale: [1, 1.2, 1],
-                    opacity: [0.3, 0.6, 0.3]
-                  }}
-                  transition={{ repeat: Infinity, duration: 3, ease: "easeInOut" }}
-                />
-                <div className="relative z-10 flex flex-col items-center">
-                  <motion.div
-                    initial={{ y: 20, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    transition={{ delay: 0.2, duration: 0.8 }}
-                    className="mb-6 relative"
-                  >
-                    <img 
-                      src={loadingImage} 
-                      alt="Mater Admirabilis" 
-                      className="w-20 h-20 rounded-full object-cover border-2 border-jumas-green shadow-xl"
-                      referrerPolicy="no-referrer"
-                    />
-                  </motion.div>
-                  <Logo size={80} animated={true} className="flex-col gap-4" />
-                </div>
-              </div>
-
-              <div className="text-center">
-                <h2 className="text-2xl font-black text-text-primary tracking-tight">
-                  {t(`auth.${screen.title}`)}
-                </h2>
-                <p className="text-sm text-text-secondary mt-1">
-                  {t(`auth.${screen.subtitle}`)}
-                </p>
-              </div>
-            </div>
-
-            <form key={authMode} onSubmit={handleSubmit} className="px-8 pb-8 flex flex-col gap-4">
-              {error && (
-                <motion.div
-                  ref={feedback}
-                  role="alert"
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="p-3 bg-red-500/10 border border-red-500/20 text-red-500 rounded-xl text-xs font-bold uppercase tracking-wider text-center"
-                >
-                  {t(`auth.errors.${error}`, { defaultValue: t('auth.errors.unavailable') })}
-                </motion.div>
-              )}
-              {notice && (
-                <div ref={feedback} role="status" className="p-3 rounded-xl text-sm text-center bg-jumas-green/10 text-text-primary">
-                  {t(`auth.${notice}`)}
-                </div>
-              )}
-
-              {(authMode === 'register' || authMode === 'recover') && (
-                <AuthField
-                  icon={Mail}
-                  label={t('auth.email')}
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  disabled={loading}
-                />
-              )}
-
-              {authMode === 'register' && (
-                <AuthField
-                  icon={User}
-                  label={t('profile.username')}
-                  type="text"
-                  name="username"
-                  maxLength={64}
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  disabled={loading}
-                />
-              )}
-
-              {authMode === 'login' && (
-                <AuthField
-                  icon={User}
-                  label={t('auth.identifier')}
-                  type="text"
-                  name="identifier"
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  disabled={loading}
-                />
-              )}
-
-              {authMode !== 'recover' && (
-                <AuthField
-                  icon={Lock}
-                  name="password"
-                  type="password"
-                  label={authMode === 'reset' ? t('auth.newPassword') : t('auth.password')}
-                  autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
-                  placeholder={authMode === 'login' ? '••••••••' : t('auth.passwordHint')}
-                  minLength={authMode === 'login' ? undefined : 8}
-                  disabled={loading}
-                />
-              )}
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full mt-4 py-4 bg-gradient-to-r from-jumas-green/80 to-jumas-green text-white rounded-2xl hover:shadow-[0_0_20px_rgba(22,138,68,0.4)] transition-all font-bold tracking-widest uppercase text-xs flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 size={18} className="animate-spin" />
-                    {t('common.wait')}
-                  </>
-                ) : t(`auth.${screen.submit}`)}
+    <main className="access-page" ref={panel}>
+      <div className="access-layout">
+        <div className="access-top">
+          <Logo showText={false} size={58} />
+          <div className="languages">
+            {['pt', 'es'].map(language => (
+              <button key={language} type="button" aria-pressed={i18n.resolvedLanguage === language}
+                onClick={() => i18n.changeLanguage(language)}>
+                {language.toUpperCase()}
               </button>
-
-              <div className="mt-6 text-center flex flex-col gap-4">
-                {authMode === 'login' && (
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => changeMode('recover')}
-                    className="text-[10px] text-text-secondary hover:text-jumas-green transition-colors font-bold uppercase tracking-widest"
-                  >
-                    {t('auth.forgot')}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => changeMode(authMode === 'login' ? 'register' : 'login')}
-                  className="text-xs text-text-secondary hover:text-jumas-green transition-colors font-bold uppercase tracking-widest"
-                >
-                  {authMode === 'login' ? t('auth.noAccount')
-                    : authMode === 'register' ? t('auth.hasAccount') : t('auth.backToLogin')}
-                </button>
-              </div>
-            </form>
-          </motion.div>
+            ))}
+          </div>
         </div>
-      )}
-    </AnimatePresence>
+
+        <div className="access-brand">
+          <OpeningBrand image={image} />
+        </div>
+
+        <section className="access-panel" aria-labelledby="access-title">
+          <h2 id="access-title">{t(`auth.${screen.title}`)}</h2>
+          {authMode === 'recover' && <p className="access-hint">{t('auth.recoverSubtitle')}</p>}
+          {authMode === 'reset' && <p className="access-hint">{t('auth.resetSubtitle')}</p>}
+
+          <form key={authMode} onSubmit={handleSubmit} aria-busy={loading}>
+            {error && (
+              <div ref={feedback} role="alert" className="access-feedback">
+                {t(`auth.errors.${error}`, { defaultValue: t('auth.errors.unavailable') })}
+              </div>
+            )}
+            {notice && (
+              <div ref={feedback} role="status" className="access-feedback">
+                {t(`auth.${notice}`)}
+              </div>
+            )}
+            {(authMode === 'register' || authMode === 'recover') && (
+              <AuthField icon={Mail} name="email" type="email" label={t('auth.email')}
+                placeholder={t('auth.emailExample')} autoComplete="email" autoCapitalize="none"
+                spellCheck={false} disabled={loading} />
+            )}
+            {authMode === 'register' && (
+              <AuthField icon={User} type="text" name="username" label={t('profile.username')}
+                maxLength={64} autoComplete="username" autoCapitalize="none" spellCheck={false}
+                placeholder={t('auth.usernameHint')} disabled={loading} />
+            )}
+            {authMode === 'login' && (
+              <AuthField icon={User} type="text" name="identifier" label={t('auth.identifier')}
+                autoComplete="username" autoCapitalize="none" spellCheck={false}
+                placeholder={t('auth.identifierHint')} disabled={loading} />
+            )}
+            {authMode !== 'recover' && (
+              <AuthField icon={Lock} name="password" type="password"
+                label={authMode === 'reset' ? t('auth.newPassword') : t('auth.password')}
+                autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
+                placeholder={authMode === 'login' ? '••••••••' : t('auth.passwordHint')}
+                minLength={authMode === 'login' ? undefined : 8} disabled={loading} />
+            )}
+            {authMode === 'login' && (
+              <button type="button" className="access-forgot" disabled={loading}
+                onClick={() => changeMode('recover')}>
+                {t('auth.forgot')}
+              </button>
+            )}
+            <button type="submit" className="access-submit" disabled={loading}>
+              {loading ? (
+                <><Loader2 size={18} className="animate-spin" />{t('common.wait')}</>
+              ) : (
+                <>{t(`auth.${screen.submit}`)}<ArrowRight size={18} /></>
+              )}
+            </button>
+          </form>
+
+          <div className="access-switch">
+            {authMode === 'login' || authMode === 'register' ? (
+              <>
+                <span>{t(authMode === 'login' ? 'auth.noAccount' : 'auth.hasAccount')}</span>
+                <button type="button" disabled={loading}
+                  onClick={() => changeMode(authMode === 'login' ? 'register' : 'login')}>
+                  {t(authMode === 'login' ? 'auth.signUp' : 'auth.login')}
+                </button>
+              </>
+            ) : (
+              <button type="button" disabled={loading} onClick={() => changeMode('login')}>
+                <ArrowLeft size={16} />{t('auth.backToLogin')}
+              </button>
+            )}
+          </div>
+        </section>
+      </div>
+    </main>
   );
-};
+}

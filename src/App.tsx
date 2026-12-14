@@ -5,14 +5,23 @@
 
 import React, { useEffect } from 'react';
 import { Songbook } from './components/Songbook';
-import { LoadingScreen } from './components/LoadingScreen';
+import { LoadingScreen, useOpeningImage } from './components/LoadingScreen';
 import { AuthModal } from './components/AuthModal';
 import { OfflineBanner } from './components/OfflineBanner';
 import { useAuth } from './contexts/AuthContext';
 
+const OPENING_DURATION_MS = 3000;
+
 export default function App() {
   const { user, loading: authLoading } = useAuth();
+  const image = useOpeningImage();
+  const [opening, setOpening] = React.useState(true);
   const [resetToken, setResetToken] = React.useState<string>();
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setOpening(false), OPENING_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     function openRecoveryLink() {
@@ -63,12 +72,14 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col font-sans text-text-primary bg-bg-secondary transition-colors duration-300">
       <OfflineBanner />
-      {authLoading ? (
-        <LoadingScreen />
-      ) : !user || resetToken ? (
-        <AuthModal isOpen onClose={() => setResetToken(undefined)} isFullScreen resetToken={resetToken} />
-      ) : (
-        <Songbook key={user.id} />
+      {(authLoading || opening) && <LoadingScreen image={image} />}
+      {!authLoading && user && !resetToken && (
+        <div style={{ display: opening ? 'none' : 'contents' }}>
+          <Songbook key={user.id} />
+        </div>
+      )}
+      {!authLoading && !opening && (!user || resetToken) && (
+        <AuthModal image={image} onClose={() => setResetToken(undefined)} resetToken={resetToken} />
       )}
     </div>
   );
