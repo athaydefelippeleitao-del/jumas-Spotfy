@@ -1,8 +1,25 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import "@fontsource/spectral/latin-600.css";
 @import "tailwindcss";
+@import "./library.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@font-face {
+  font-family: Inter;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+}
 
 @theme {
-  --color-jumas-green: #168a44;
+  --color-jumas-green: var(--accent);
   --color-jumas-yellow: #f9c80e;
   --color-jumas-red: #e31e24;
   --color-jumas-blue: #2e3192;
@@ -19,21 +36,27 @@
 }
 
 :root {
-  --bg-primary: #ffffff;
-  --bg-secondary: #f5f5f5;
+  --bg-primary: #fffefa;
+  --accent: #136749;
+  --gold: #986925;
+  --navy: #183653;
+  --bg-secondary: #f9f8f4;
   --bg-elevated: #ffffff;
-  --text-primary: #171717;
-  --text-secondary: #737373;
-  --border-color: #e5e5e5;
+  --text-primary: #192e43;
+  --text-secondary: #606974;
+  --border-color: #e4e3de;
 }
 
 .dark {
-  --bg-primary: #0b0b0b;
-  --bg-secondary: #000000;
-  --bg-elevated: #1a1a1a;
+  --bg-primary: #132436;
+  --accent: #28805e;
+  --gold: #eac484;
+  --navy: #f4eddc;
+  --bg-secondary: #0e1b29;
+  --bg-elevated: #172a3d;
   --text-primary: #ffffff;
-  --text-secondary: #999999;
-  --border-color: #262626;
+  --text-secondary: #b1bfcb;
+  --border-color: #334759;
 }
 
 body {

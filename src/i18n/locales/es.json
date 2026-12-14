@@ -105,6 +105,28 @@
     "years": "años",
     "optional": "Opcional"
   },
+  "library": {
+    "title": "Cancionero JUMAS",
+    "identity": "Juventud Masculina de Schoenstatt",
+    "opening": "Abriendo el cancionero",
+    "books": "Cancioneros",
+    "search": "Buscar canción, artista o cancionero",
+    "grid": "Ver portadas",
+    "list": "Ver lista",
+    "light": "Usar tema claro",
+    "dark": "Usar tema oscuro",
+    "songs_one": "{{count}} canción",
+    "songs_other": "{{count}} canciones",
+    "searchHint": "Canciones, artistas o libros",
+    "again": "Reintentar",
+    "error": "No se pudo cargar la biblioteca.",
+    "nav": "Navegación principal",
+    "searchAll": "Ver todos los resultados",
+    "profile": "Mi perfil",
+    "navigationSearch": "Buscar",
+    "read": "Modo de lectura",
+    "exitRead": "Salir del modo de lectura"
+  },
   "songbook": {
     "title": "Cancionero",
     "cifrado": "Cifrado",
@@ -382,6 +404,7 @@
     "generalError": "Ocurrió un error al procesar con IA."
   },
   "pdf": {
+    "title": "PDF",
     "errorLoad": "Error al cargar el PDF.",
     "errorExtract": "Falló al extraer el texto del PDF. Asegúrese de que el archivo no esté protegido.",
     "loading": "Cargando PDF...",

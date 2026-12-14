@@ -1,15 +1,31 @@
 <!doctype html>
-<html lang="en">
+<html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#17334e" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/logo.png" />
+    <link rel="preload" href="/mae-rainha.jpg" as="image" />
+    <link rel="preload" href="/santuario.webp" as="image" />
+    <script>
+      try {
+        if (localStorage.getItem('jumas-theme') === 'dark') document.documentElement.classList.add('dark');
+      } catch {}
+    </script>
     <title>JUMAS Cancioneiro</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="opening" role="status" aria-label="JUMAS">
+        <div class="opening-inner">
+          <div class="medallion"><img src="/mae-rainha.jpg" alt="" /></div>
+          <h1>Cancioneiro JUMAS</h1>
+          <p>Juventude Masculina de Schoenstatt</p>
+          <div class="opening-progress"></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
     <script>
       if ('serviceWorker' in navigator) {

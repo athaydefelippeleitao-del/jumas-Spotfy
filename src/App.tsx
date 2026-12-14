@@ -4,13 +4,11 @@
  */
 
 import React, { useEffect } from 'react';
-import { Header } from './components/Header';
 import { Songbook } from './components/Songbook';
 import { LoadingScreen } from './components/LoadingScreen';
 import { AuthModal } from './components/AuthModal';
 import { OfflineBanner } from './components/OfflineBanner';
 import { useAuth } from './contexts/AuthContext';
-import { motion, AnimatePresence } from 'motion/react';
 
 export default function App() {
   const { user, loading: authLoading } = useAuth();
@@ -65,32 +63,13 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col font-sans text-text-primary bg-bg-secondary transition-colors duration-300">
       <OfflineBanner />
-      <AnimatePresence mode="wait">
-        {authLoading ? (
-          <LoadingScreen key="loading" />
-        ) : !user || resetToken ? (
-          <motion.div
-            key="login"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.6 }}
-            className="flex-1 flex flex-col min-h-screen"
-          >
-            <AuthModal isOpen onClose={() => setResetToken(undefined)} isFullScreen resetToken={resetToken} />
-          </motion.div>
-        ) : (
-          <motion.div 
-            key="app"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.6 }}
-            className="flex-1 flex flex-col min-h-screen"
-          >
-            <Songbook key={user.id} />
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {authLoading ? (
+        <LoadingScreen />
+      ) : !user || resetToken ? (
+        <AuthModal isOpen onClose={() => setResetToken(undefined)} isFullScreen resetToken={resetToken} />
+      ) : (
+        <Songbook key={user.id} />
+      )}
     </div>
   );
 }

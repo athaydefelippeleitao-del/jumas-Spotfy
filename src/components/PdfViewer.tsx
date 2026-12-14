@@ -50,7 +50,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({ base64Url }) => {
   return (
     <div className="flex flex-col h-full bg-bg-secondary/30 relative" ref={containerRef}>
       {/* Toolbar */}
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-bg-elevated/90 backdrop-blur-md border border-border-color shadow-lg rounded-full px-4 py-2 flex items-center gap-4 z-10">
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-bg-elevated/95 backdrop-blur-md border border-border-color shadow-lg rounded-full px-2.5 sm:px-4 py-2 flex items-center gap-2 sm:gap-4 z-10 whitespace-nowrap">
         <div className="flex items-center gap-1">
           <button 
             onClick={zoomOut}

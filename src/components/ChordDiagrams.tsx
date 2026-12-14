@@ -1,30 +1,44 @@
-import React, { useState, useEffect } from 'react';
+import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as ReactChords from '@tombatossals/react-chords/lib/Chord';
 
 // Handle both ES module default exports and CommonJS exports
 const Chord = (ReactChords as any).default || ReactChords;
 import guitarDb from '@tombatossals/chords-db/lib/guitar.json';
-import { ChevronLeft, ChevronRight, Guitar, Music, X } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { ChevronDown, Guitar } from 'lucide-react';
 import type { Fingerings } from '../utils/chordParser';
 
 interface ChordDiagramsProps {
   chords: string[];
   highlightedChord?: string | null;
   customChords?: Fingerings;
+  onDismiss?: () => void;
 }
 
-export const ChordDiagrams: React.FC<ChordDiagramsProps> = ({ chords, highlightedChord, customChords = {} }) => {
+export const ChordDiagrams: React.FC<ChordDiagramsProps> = ({
+  chords, highlightedChord, customChords = {}, onDismiss,
+}) => {
   const { t } = useTranslation();
-  const [isVisible, setIsVisible] = useState(true);
+  const [isVisible, setIsVisible] = useState(false);
+  const dictionaryId = useId();
+  const dictionary = useRef<HTMLDivElement>(null);
+  const selectedDiagram = useRef<HTMLElement>(null);
+  const selected = highlightedChord && chords.includes(highlightedChord) ? highlightedChord : null;
 
-  // Auto-show if a chord is highlighted
-  useEffect(() => {
-    if (highlightedChord) {
-      setIsVisible(true);
-    }
-  }, [highlightedChord]);
+  useLayoutEffect(() => {
+    if (selected) setIsVisible(true);
+  }, [selected]);
+
+  useLayoutEffect(() => {
+    if (!isVisible || !selected) return;
+    dictionary.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    selectedDiagram.current?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [isVisible, selected]);
+
+  const toggleDictionary = () => {
+    if (isVisible) onDismiss?.();
+    setIsVisible(!isVisible);
+  };
 
   if (chords.length === 0) return null;
 
@@ -81,78 +95,62 @@ export const ChordDiagrams: React.FC<ChordDiagramsProps> = ({ chords, highlighte
     if (wantedSuffix !== 'major') return null;
     return variations.find(v => v.suffix === '/' + bass + bassAccidental)?.positions.find(matchingBass) ?? null;
   };
-  const missingDiagram = highlightedChord && chords.includes(highlightedChord) && !getChordData(highlightedChord);
+  const diagrams = isVisible
+    ? chords.map(name => ({ name, data: getChordData(name) })).filter(chord => chord.data)
+    : [];
+  const missingDiagram = selected && !diagrams.some(chord => chord.name === selected);
 
   return (
-    <div className="mt-4 mb-6">
-      <div className="flex items-center justify-between mb-4 px-2">
-        <div className="flex items-center gap-2">
-          <div className="w-6 h-6 rounded-full bg-[#F27D26]/10 flex items-center justify-center text-[#F27D26]">
-            <Music size={14} />
-          </div>
-          <h3 className="text-sm font-black text-text-primary tracking-tight">{t('songbook.chordDictionary')}</h3>
-        </div>
-        
-        <div className="flex items-center gap-4">
-          <button 
-            onClick={() => setIsVisible(!isVisible)}
-            className="text-xs font-bold text-text-secondary hover:text-[#F27D26] transition-colors uppercase tracking-widest"
-          >
-            {isVisible ? t('songbook.hide') : t('songbook.show')}
-          </button>
-        </div>
+    <div ref={dictionary} className="my-3 min-w-0 border-y border-border-color">
+      <div className="flex items-center justify-between gap-2">
+        <h3 id={`${dictionaryId}-title`} className="flex items-center gap-2 text-sm font-semibold text-[var(--navy)]">
+          <Guitar aria-hidden="true" size={16} className="shrink-0 text-[var(--gold)]" />
+          {t('songbook.chordDictionary')}
+        </h3>
+        <button
+          type="button"
+          aria-expanded={isVisible}
+          aria-controls={dictionaryId}
+          onClick={toggleDictionary}
+          className="flex min-h-10 shrink-0 items-center gap-1 rounded px-1 text-xs font-semibold text-text-secondary transition-colors hover:text-[var(--gold)] focus-visible:outline-2 focus-visible:outline-[var(--gold)]"
+        >
+          {isVisible ? t('songbook.hide') : t('songbook.show')}
+          <ChevronDown aria-hidden="true" size={15} className={isVisible ? 'rotate-180' : ''} />
+        </button>
       </div>
-
-      <AnimatePresence>
-        {isVisible && (
-          <motion.div 
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            className="overflow-hidden"
-          >
-            <div className="flex overflow-x-auto gap-2 p-2 bg-bg-primary rounded-xl border border-border-color shadow-inner custom-scrollbar items-start">
-              {/* Database-resolved chords */}
-              {chords.map((chordName, index) => {
-                const chordData = getChordData(chordName);
-                if (!chordData) return null;
-
-                return (
-                  <div 
-                    key={`${chordName}-${index}`} 
-                    className={`flex-shrink-0 flex flex-col items-center bg-bg-secondary p-2 rounded-xl border transition-all duration-300 ${
-                      highlightedChord === chordName 
-                        ? 'border-[#F27D26] ring-2 ring-[#F27D26]/20 scale-105 shadow-lg z-10' 
-                        : 'border-border-color shadow-sm hover:border-text-secondary hover:shadow-md'
-                    }`}
-                  >
-                    <span className={`text-sm font-black mb-1 text-[#F27D26] tracking-tight`}>
-                      {chordName}
-                    </span>
-                    <div className="w-16 h-20 flex items-center justify-center chord-diagram-container">
-                      <Chord
-                        chord={chordData}
-                        instrument={instrumentData}
-                        lite={true}
-                      />
-                    </div>
+      <div id={dictionaryId} role="region" aria-labelledby={`${dictionaryId}-title`} hidden={!isVisible}>
+        {diagrams.length > 0 && (
+          <div className="flex items-start gap-2 overflow-x-auto overscroll-x-contain pb-3 pt-1 custom-scrollbar">
+            {diagrams.map(({ name, data }) => {
+              const current = selected === name;
+              return (
+                <figure
+                  key={name}
+                  ref={current ? selectedDiagram : undefined}
+                  aria-current={current || undefined}
+                  className={`flex shrink-0 flex-col items-center rounded-lg border p-2 ${
+                    current
+                      ? 'border-[var(--gold)] bg-[var(--gold)]/10 text-[var(--gold)]'
+                      : 'border-border-color bg-bg-primary text-[var(--navy)]'
+                  }`}
+                >
+                  <figcaption className="mb-1 text-sm font-bold">{name}</figcaption>
+                  <div className="w-16 h-20 flex items-center justify-center chord-diagram-container">
+                    <Chord chord={data} instrument={instrumentData} lite={true} />
                   </div>
-                );
-              })}
-              {!missingDiagram && chords.every(c => !getChordData(c)) && (
-                <p className="text-xs text-text-secondary italic w-full text-center py-4">
-                  {t('songbook.noDiagrams')}
-                </p>
-              )}
-            </div>
-            {missingDiagram && (
-              <p role="status" className="px-2 pt-2 text-xs text-text-secondary">
-                {t('songbook.noDiagramForChord', { chord: highlightedChord })}
-              </p>
-            )}
-          </motion.div>
+                </figure>
+              );
+            })}
+          </div>
         )}
-      </AnimatePresence>
+        {isVisible && (missingDiagram || diagrams.length === 0) && (
+          <p role="status" className="pb-3 text-xs text-text-secondary">
+            {missingDiagram
+              ? t('songbook.noDiagramForChord', { chord: selected })
+              : t('songbook.noDiagrams')}
+          </p>
+        )}
+      </div>
       <style>{`
         .chord-diagram-container svg {
           width: 100%;

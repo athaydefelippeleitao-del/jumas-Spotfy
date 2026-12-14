@@ -2,13 +2,8 @@
 const STATIC_CACHE = 'jumas-static-v2';
 const API_CACHE = 'jumas-api-v3';
 
-// Assets estáticos para cache no install
-const STATIC_ASSETS = [
-  '/',
-  '/index.html',
-  '/manifest.webmanifest',
-  '/logo.png',
-];
+const STATIC_ASSETS = ['/manifest.webmanifest', '/logo.png', '/mae-rainha.jpg', '/santuario.webp'];
+const BUILD_ASSET = /^\/assets\/.+\.(?:m?js|css|woff2?|ttf|webp|png|jpe?g|svg|ico)$/i;
 
 // APIs que devem ser cacheadas para uso offline (somente GET)
 const CACHEABLE_APIS = [
@@ -20,14 +15,13 @@ const CACHEABLE_APIS = [
   '/api/settings/app-icon',
 ];
 
-// ─── Install: pré-cache de assets estáticos ───────────────────────────────
+// A primeira página já baixou os arquivos antes de o worker assumir o controle.
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(STATIC_CACHE).then((cache) =>
-      cache.addAll(STATIC_ASSETS).catch((err) => {
-        console.warn('[SW] Falha ao pré-cachear assets:', err);
-      })
-    ).then(() => self.skipWaiting())
+    fetch('/', { cache: 'no-cache' })
+      .then(storeAppShell)
+      .catch(() => {})
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -55,64 +49,103 @@ self.addEventListener('fetch', (event) => {
   // Ignorar requests para outras origens (ex: Supabase Storage)
   if (url.origin !== self.location.origin) return;
 
-  const isCacheableApi = CACHEABLE_APIS.includes(url.pathname);
-  const isAppShell = url.pathname === '/' || url.pathname === '/index.html';
-  const isStaticAsset = url.pathname.match(/\.(js|css|png|jpg|jpeg|svg|ico|woff|woff2|ttf)$/);
-
-  if (isCacheableApi) {
+  if (CACHEABLE_APIS.includes(url.pathname) && !url.search) {
     // API: Network-first com fallback para cache
     event.respondWith(networkFirstApi(event));
   } else if (url.pathname.startsWith('/api/')) {
     return;
-  } else if (isAppShell) {
-    event.respondWith(currentAppShell(request));
-  } else if (isStaticAsset) {
-    // Assets estáticos: Cache-first
-    event.respondWith(cacheFirstStatic(request));
-  } else {
-    // Qualquer outra coisa: Network-first com fallback para index.html (SPA routing)
-    event.respondWith(networkWithSpaFallback(request));
+  } else if (!url.search && (BUILD_ASSET.test(url.pathname) || STATIC_ASSETS.includes(url.pathname))) {
+    event.respondWith(cacheFirstStatic(event));
+  } else if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
+    event.respondWith(currentAppShell(event, url));
   }
 });
 
-// O HTML aponta para os arquivos da versão atual. Mantenha uma cópia para uso offline.
-async function currentAppShell(request) {
-  const cache = await caches.open(STATIC_CACHE);
-  let response;
-  try {
-    response = await fetch(request);
-  } catch {
-    return (await cache.match('/index.html')) || new Response('Offline', { status: 503 });
+function localAssets(text, pattern, base) {
+  const paths = new Set();
+  for (const [, value] of text.matchAll(pattern)) {
+    const url = new URL(value, base);
+    if (url.origin === self.location.origin && !url.search && BUILD_ASSET.test(url.pathname)) {
+      paths.add(url.pathname);
+    }
   }
-  if (response.ok && response.headers.get('content-type')?.includes('text/html')) {
-    await cache.put('/index.html', response.clone()).catch(() => {});
-  }
+  return [...paths];
+}
+
+// Uma rota inexistente na Vercel pode retornar o index.html com status 200.
+function validAsset(response) {
+  return response.status === 200 && !response.headers.get('content-type')?.includes('text/html');
+}
+
+async function ensureAsset(cache, path, refresh = false) {
+  const stored = !refresh && await cache.match(path);
+  if (stored && validAsset(stored)) return stored;
+  const response = await fetch(path, { cache: refresh ? 'no-cache' : 'force-cache' });
+  if (!validAsset(response)) throw new Error('Arquivo indisponível');
+  await cache.put(path, response.clone());
   return response;
 }
 
+async function storeAppShell(response) {
+  if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) return;
+  const cache = await caches.open(STATIC_CACHE);
+  const html = await response.clone().text();
+  const assets = localAssets(html, /(?:src|href)=["']([^"']+)["']/gi, self.location.origin);
+  if (!assets.some(path => /\.m?js$/.test(path))) return;
+  const previous = await cache.match('/index.html');
+  const changed = !previous || await previous.text() !== html;
+
+  // Só substituir o HTML anterior depois de garantir seus novos módulos e estilos.
+  await Promise.all(assets.map(async path => {
+    const asset = await ensureAsset(cache, path);
+    if (!path.endsWith('.css')) return;
+    const resources = localAssets(await asset.text(), /url\(\s*["']?([^"')\s]+)["']?\s*\)/gi, asset.url);
+    await Promise.allSettled(resources.map(resource => ensureAsset(cache, resource)));
+  }));
+  await Promise.allSettled(STATIC_ASSETS.map(path => ensureAsset(cache, path, changed)));
+  if (changed) await cache.put('/index.html', response);
+}
+
+async function currentAppShell(event, url) {
+  let response;
+  try {
+    response = await fetch(event.request);
+    if (!url.search && (url.pathname === '/' || url.pathname === '/index.html')) {
+      event.waitUntil(storeAppShell(response.clone()).catch(() => {}));
+    }
+    if (response.status < 500) return response;
+  } catch { /* Abrir a última versão completa se a rede falhar. */ }
+  const cache = await caches.open(STATIC_CACHE);
+  return (await cache.match('/index.html')) || response || new Response('Offline', { status: 503 });
+}
+
 // ─── Estratégia: Network-first para APIs ─────────────────────────────────
-async function cachePublicData(cache, request, response) {
-  if (new URL(request.url).pathname === '/api/songs') {
+async function cachePublicData(path, response) {
+  if (path === '/api/songs') {
     // O cache do service worker é compartilhado por todas as contas da origem.
     const { songs } = await response.json();
     for (const song of songs) delete song.isFavorite;
     response = Response.json({ songs }, { headers: { 'X-Offline': 'true' } });
+  } else if (/private|no-store/i.test(response.headers.get('cache-control') || '')) {
+    return;
   }
-  await cache.put(request, response);
+  const cache = await caches.open(API_CACHE);
+  await cache.put(path, response);
 }
 
 async function networkFirstApi(event) {
   const { request } = event;
-  const cache = await caches.open(API_CACHE);
+  const path = new URL(request.url).pathname;
   try {
     const networkResponse = await fetch(request);
     if (networkResponse.ok) {
-      event.waitUntil(cachePublicData(cache, request, networkResponse.clone()).catch(() => {}));
+      event.waitUntil(cachePublicData(path, networkResponse.clone()).catch(() => {}));
     }
     return networkResponse;
   } catch (err) {
     // Offline: retornar do cache
-    const cached = await cache.match(request);
+    const cache = await caches.open(API_CACHE).catch(() => null);
+    const cached = await cache?.match(path);
     if (cached) {
       console.log('[SW] Offline - servindo do cache:', request.url);
       return cached;
@@ -129,39 +162,16 @@ async function networkFirstApi(event) {
 }
 
 // ─── Estratégia: Cache-first para assets ─────────────────────────────────
-async function cacheFirstStatic(request) {
-  const cache = await caches.open(STATIC_CACHE);
-  const cached = await cache.match(request);
-  if (cached) return cached;
-
-  try {
-    const networkResponse = await fetch(request);
-    if (networkResponse.ok) {
-      cache.put(request, networkResponse.clone());
-    }
-    return networkResponse;
-  } catch (err) {
-    // Se falhar e for navegação, retornar index.html do cache
-    if (request.mode === 'navigate') {
-      const indexCache = await cache.match('/index.html');
-      if (indexCache) return indexCache;
-    }
-    return new Response('Offline', { status: 503 });
+async function cacheFirstStatic(event) {
+  const { request } = event;
+  const cache = await caches.open(STATIC_CACHE).catch(() => null);
+  const cached = await cache?.match(request);
+  if (cached && validAsset(cached)) return cached;
+  const response = await fetch(request);
+  if (cache && validAsset(response)) {
+    event.waitUntil(cache.put(request, response.clone()).catch(() => {}));
   }
-}
-
-// ─── Estratégia: Network com fallback SPA ────────────────────────────────
-async function networkWithSpaFallback(request) {
-  try {
-    return await fetch(request);
-  } catch (err) {
-    if (request.mode === 'navigate') {
-      const cache = await caches.open(STATIC_CACHE);
-      const indexCache = await cache.match('/index.html');
-      if (indexCache) return indexCache;
-    }
-    return new Response('Offline', { status: 503 });
-  }
+  return response;
 }
 
 // ─── Mensagem: forçar atualização do SW ──────────────────────────────────
