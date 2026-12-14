@@ -451,11 +451,19 @@ const PORT = 3000;
     try {
       const userId = res.locals.account.id;
       
-      const { data: playlists, error } = await supabase
+      let { data: playlists, error } = await supabase
         .from('playlists')
-        .select('*')
+        .select('*, playlist_songs(count)')
         .eq('userId', userId)
         .order('createdAt', { ascending: false });
+
+      // Instalações anteriores podem não ter a relação publicada no PostgREST.
+      if (error?.code === 'PGRST200') {
+        const plain = await supabase.from('playlists').select('*')
+          .eq('userId', userId).order('createdAt', { ascending: false });
+        playlists = plain.data;
+        error = plain.error;
+      }
       
       if (error) throw error;
       res.json({ playlists });
@@ -820,7 +828,7 @@ const PORT = 3000;
   app.get("/api/settings/loading-image", async (req, res) => {
     try {
       const { data: setting } = await supabase.from('app_settings').select('value').eq('key', 'loading_image').single();
-      res.json({ url: setting?.value || "https://i0.wp.com/schoenstatt.org.br/wp-content/uploads/2017/10/Mater-Admirabilis.jpg?fit=400%2C400&ssl=1" });
+      res.json({ url: setting?.value || "/mae-rainha.jpg" });
     } catch (error) {
       res.status(500).json({ error: "Erro ao buscar imagem de carregamento" });
     }
@@ -831,7 +839,8 @@ const PORT = 3000;
     if (!url) return res.status(400).json({ error: "URL é obrigatória" });
 
     try {
-      await supabase.from('app_settings').upsert({ key: 'loading_image', value: url });
+      const { error } = await supabase.from('app_settings').upsert({ key: 'loading_image', value: url });
+      if (error) throw error;
       res.json({ success: true });
     } catch (error) {
       res.status(500).json({ error: "Erro ao atualizar imagem de carregamento" });
@@ -841,7 +850,7 @@ const PORT = 3000;
   app.get("/api/settings/app-icon", async (req, res) => {
     try {
       const { data: setting } = await supabase.from('app_settings').select('value').eq('key', 'app_icon').single();
-      res.json({ url: setting?.value || "https://i0.wp.com/schoenstatt.org.br/wp-content/uploads/2017/10/Mater-Admirabilis.jpg?fit=400%2C400&ssl=1" });
+      res.json({ url: setting?.value || "/logo.png" });
     } catch (error) {
       res.status(500).json({ error: "Erro ao buscar ícone do app" });
     }
@@ -852,7 +861,8 @@ const PORT = 3000;
     if (!url) return res.status(400).json({ error: "URL é obrigatória" });
 
     try {
-      await supabase.from('app_settings').upsert({ key: 'app_icon', value: url });
+      const { error } = await supabase.from('app_settings').upsert({ key: 'app_icon', value: url });
+      if (error) throw error;
       res.json({ success: true });
     } catch (error) {
       res.status(500).json({ error: "Erro ao atualizar ícone do app" });

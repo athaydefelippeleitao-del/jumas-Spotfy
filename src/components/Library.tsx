@@ -96,14 +96,14 @@ export function Library({ books, songs, loading, loadingSongs, error, admin,
       )}
       <div className={list ? 'book-list' : 'book-grid'} aria-busy={loading}>
         {loading && Array.from({ length: 6 }, (_, i) => <div key={i} className="book-placeholder" />)}
-        {books.map(book => {
+        {books.map((book, index) => {
           const count = counts.get(book.id) || 0;
           return (
             <article className="book" key={book.id}>
               <button className="book-link" onClick={() => onOpen(book, count)}>
                 <div className="book-cover">
                   <BookOpen size={36} strokeWidth={1.3} />
-                  {book.image && <img src={book.image} alt="" referrerPolicy="no-referrer"
+                  {book.image && <img loading={index < 4 ? 'eager' : 'lazy'} decoding="async" src={book.image} alt="" referrerPolicy="no-referrer"
                     onError={event => { event.currentTarget.hidden = true; }} key={book.image} />}
                 </div>
                 <div className="book-info">

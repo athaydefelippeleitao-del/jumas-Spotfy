@@ -1,457 +1,285 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Mic, AlertCircle, ChevronDown, Hash } from 'lucide-react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { AlertCircle, ArrowDown, ArrowLeft, ArrowUp, AudioLines, Check, Guitar, Mic, MicOff, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { SectionHeading } from './SectionHeading';
+import './tuner.css';
 
-const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const NOTES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const STRINGS = [
+  { number: 6, midi: 40, name: 'Mi' },
+  { number: 5, midi: 45, name: 'La' },
+  { number: 4, midi: 50, name: 'Re' },
+  { number: 3, midi: 55, name: 'Sol' },
+  { number: 2, midi: 59, name: 'Si' },
+  { number: 1, midi: 64, name: 'Mi' },
+];
 
-// ── Stability settings ──────────────────────────────────────────────────────
-// Must detect the SAME note for this many consecutive frames before showing it
-const NOTE_LOCK_FRAMES = 18;
-// Exponential smoothing factor for cents (0 = frozen, 1 = instant). Lower = smoother.
-const CENTS_ALPHA = 0.08;
-// Minimum RMS volume to process (ignore background noise)
-const RMS_THRESHOLD = 0.035;
-// Only push a UI update every N frames (reduces flickering)
-const UI_UPDATE_EVERY = 5;
-// ────────────────────────────────────────────────────────────────────────────
+const frequency = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
+const octave = (midi: number) => Math.floor(midi / 12) - 1;
+const noteLabel = (midi: number) => NOTES[midi % 12] + octave(midi);
 
-export const Tuner: React.FC = () => {
-  const { t } = useTranslation();
-  const [isListening, setIsListening] = useState(false);
-  const [pitch, setPitch] = useState<number | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const [cents, setCents] = useState<number>(0);
-  const [error, setError] = useState<string | null>(null);
-  const [selectedString, setSelectedString] = useState<number | null>(null);
-  const [mode, setMode] = useState<'chromatic' | 'string-by-string'>('string-by-string');
+interface Capture {
+  context: AudioContext;
+  stream?: MediaStream;
+  timer?: number;
+}
 
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const animationFrameRef = useRef<number | null>(null);
+// Compare only periods in the tuner's range. Normalization keeps quiet tails
+// from pulling the peak towards shorter periods and sharpening the reading.
+function detectPitch(samples: Float32Array, rate: number, scores: Float32Array) {
+  let energy = 0;
+  for (const value of samples) energy += value * value;
+  if (energy < samples.length * 0.015 ** 2) return null;
 
-  // Stability state (all in refs so they don't cause re-renders inside the loop)
-  const candidateNoteRef = useRef<string>('');
-  const candidateCountRef = useRef<number>(0);
-  const lockedNoteRef = useRef<string | null>(null);
-  const smoothedCentsRef = useRef<number>(0);
-  const frameCounterRef = useRef<number>(0);
-
-  const getTuningData = () => [
-    { note: 'E2', name: t('tuner.notes.Mi'), freq: 82.41, string: 6 },
-    { note: 'A2', name: t('tuner.notes.La'), freq: 110.00, string: 5 },
-    { note: 'D3', name: t('tuner.notes.Re'), freq: 146.83, string: 4 },
-    { note: 'G3', name: t('tuner.notes.Sol'), freq: 196.00, string: 3 },
-    { note: 'B3', name: t('tuner.notes.Si'), freq: 246.94, string: 2 },
-    { note: 'E4', name: t('tuner.notes.Mi'), freq: 329.63, string: 1 },
-  ];
-
-  const TUNING_DATA = getTuningData();
-
-  // ── Audio helpers ──────────────────────────────────────────────────────────
-
-  const autoCorrelate = (buffer: Float32Array, sampleRate: number): number => {
-    const size = buffer.length;
-    let rms = 0;
-    for (let i = 0; i < size; i++) rms += buffer[i] * buffer[i];
-    rms = Math.sqrt(rms / size);
-    if (rms < RMS_THRESHOLD) return -1; // Too quiet → ignore
-
-    let r1 = 0, r2 = size - 1;
-    const thres = 0.2;
-    for (let i = 0; i < size / 2; i++) {
-      if (Math.abs(buffer[i]) < thres) { r1 = i; break; }
+  const first = Math.max(2, Math.floor(rate / 1400));
+  const last = Math.min(samples.length >> 1, Math.ceil(rate / 50));
+  const stride = Math.max(1, Math.floor(rate / 12000));
+  let best = 0;
+  for (let period = first - 1; period <= last + 1; period++) {
+    let correlation = 0;
+    let power = 0;
+    for (let i = 0; i < samples.length - period; i += stride) {
+      const a = samples[i];
+      const b = samples[i + period];
+      correlation += a * b;
+      power += a * a + b * b;
     }
-    for (let i = 1; i < size / 2; i++) {
-      if (Math.abs(buffer[size - i]) < thres) { r2 = size - i; break; }
-    }
+    scores[period] = power ? 2 * correlation / power : 0;
+    best = Math.max(best, scores[period]);
+  }
 
-    const buf = buffer.slice(r1, r2);
-    const len = buf.length;
-    const c = new Float32Array(len);
-    for (let i = 0; i < len; i++) {
-      for (let j = 0; j < len - i; j++) c[i] += buf[j] * buf[j + i];
-    }
+  // Prefer the first strong peak, not a multiple of the fundamental period.
+  for (let i = first; i <= last; i++) {
+    const left = scores[i - 1];
+    const peak = scores[i];
+    const right = scores[i + 1];
+    if (peak < Math.max(0.82, best * 0.96) || peak <= left || peak < right) continue;
+    const offset = (right - left) / (2 * (2 * peak - left - right));
+    return rate / (i + offset);
+  }
+  return null;
+}
 
-    let d = 0;
-    while (c[d] > c[d + 1]) d++;
-    let maxval = -1, maxpos = -1;
-    for (let i = d; i < len; i++) {
-      if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
-    }
-    let T0 = maxpos;
-    const x1 = c[T0 - 1], x2 = c[T0], x3 = c[T0 + 1];
-    const a = (x1 + x3 - 2 * x2) / 2;
-    const b = (x3 - x1) / 2;
-    if (a) T0 = T0 - b / (2 * a);
-    return sampleRate / T0;
-  };
+function observePitch(context: AudioContext, stream: MediaStream, report: (hz: number | null) => void) {
+  const analyser = context.createAnalyser();
+  analyser.fftSize = context.sampleRate > 96000 ? 8192 : context.sampleRate > 48000 ? 4096 : 2048;
+  context.createMediaStreamSource(stream).connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+  const scores = new Float32Array(samples.length / 2 + 2);
+  let candidate = 0;
+  let frames = 0;
+  let lastSignal = 0;
+  let smoothed = 0;
 
-  const getNoteFromFrequency = (freq: number) => {
-    const noteNum = 12 * (Math.log(freq / 440) / Math.log(2));
-    const rounded = Math.round(noteNum) + 69;
-    const noteName = NOTES[((rounded % 12) + 12) % 12];
-    const exactFreq = 440 * Math.pow(2, (rounded - 69) / 12);
-    const centsOff = Math.round(1200 * Math.log2(freq / exactFreq));
-    return { noteName, centsOff };
-  };
-
-  // ── Main detection loop ────────────────────────────────────────────────────
-
-  const updatePitch = () => {
-    if (!analyserRef.current || !audioContextRef.current) return;
-
-    const buffer = new Float32Array(analyserRef.current.fftSize);
-    analyserRef.current.getFloatTimeDomainData(buffer);
-
-    const detectedFreq = autoCorrelate(buffer, audioContextRef.current.sampleRate);
-
-    if (detectedFreq !== -1) {
-      const { noteName, centsOff } = getNoteFromFrequency(detectedFreq);
-
-      // ── Note locking: only switch note after NOTE_LOCK_FRAMES confirmations ──
-      if (noteName === candidateNoteRef.current) {
-        candidateCountRef.current += 1;
-      } else {
-        candidateNoteRef.current = noteName;
-        candidateCountRef.current = 1;
-      }
-
-      if (candidateCountRef.current >= NOTE_LOCK_FRAMES) {
-        lockedNoteRef.current = noteName;
-      }
-
-      // ── Exponential smoothing on cents ──────────────────────────────────────
-      if (lockedNoteRef.current !== null) {
-        smoothedCentsRef.current =
-          CENTS_ALPHA * centsOff + (1 - CENTS_ALPHA) * smoothedCentsRef.current;
-      }
-
-      // ── Push to UI only every UI_UPDATE_EVERY frames ────────────────────────
-      frameCounterRef.current += 1;
-      if (frameCounterRef.current >= UI_UPDATE_EVERY) {
-        frameCounterRef.current = 0;
-        if (lockedNoteRef.current !== null) {
-          setNote(lockedNoteRef.current);
-          setCents(Math.round(smoothedCentsRef.current));
-          setPitch(detectedFreq);
-        }
-      }
-    }
-
-    animationFrameRef.current = requestAnimationFrame(updatePitch);
-  };
-
-  // ── Lifecycle ──────────────────────────────────────────────────────────────
-
-  const startListening = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-      const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-      audioContextRef.current = audioContext;
-      const source = audioContext.createMediaStreamSource(stream);
-      const analyser = audioContext.createAnalyser();
-      analyser.fftSize = 2048;
-      source.connect(analyser);
-      analyserRef.current = analyser;
-
-      // Reset stability state
-      candidateNoteRef.current = '';
-      candidateCountRef.current = 0;
-      lockedNoteRef.current = null;
-      smoothedCentsRef.current = 0;
-      frameCounterRef.current = 0;
-
-      setIsListening(true);
-      setError(null);
-      updatePitch();
-    } catch (err: any) {
-      if (err.name === 'NotFoundError') setError(t('tuner.noMic'));
-      else if (err.name === 'NotAllowedError') setError(t('tuner.micDenied'));
-      else setError(t('tuner.micError'));
-    }
-  };
-
-  const stopListening = () => {
-    if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-    streamRef.current?.getTracks().forEach(t => t.stop());
-    audioContextRef.current?.close();
-    lockedNoteRef.current = null;
-    setIsListening(false);
-    setPitch(null);
-    setNote(null);
-    setCents(0);
-  };
-
-  useEffect(() => () => stopListening(), []);
-
-  // ── UI helpers ─────────────────────────────────────────────────────────────
-
-  const getTunerColor = () => {
-    if (!isListening || !note) return 'text-text-secondary/50';
-    if (Math.abs(cents) <= 8)  return 'text-jumas-green';
-    if (Math.abs(cents) <= 20) return 'text-yellow-500';
-    return 'text-red-500';
-  };
-
-  const getTuningInstruction = (): { text: string; sub: string; color: string } | null => {
-    if (!isListening || !note) return null;
-    const absCents = Math.abs(cents);
-    if (absCents <= 8) return { text: '✓ Afinado!', sub: 'Perfeito', color: 'text-jumas-green' };
-
-    const isTighten = cents < 0;
-    const text = isTighten ? '↑ Apertar a corda' : '↓ Soltar a corda';
-    let sub = '';
-
-    if (absCents <= 20) {
-      sub = isTighten ? 'Aperte só um pouquinho' : 'Solte só um pouquinho';
-    } else if (absCents <= 40) {
-      sub = isTighten ? 'Aperte um pouco mais' : 'Solte um pouco mais';
+  return window.setInterval(() => {
+    analyser.getFloatTimeDomainData(samples);
+    const hz = detectPitch(samples, context.sampleRate, scores);
+    if (hz && Math.abs(hz / candidate - 1) < 0.04) {
+      frames++;
+      smoothed += (hz - smoothed) * 0.35;
     } else {
-      sub = isTighten ? 'Aperte bastante' : 'Solte bastante';
+      candidate = hz ?? 0;
+      smoothed = candidate;
+      frames = hz ? 1 : 0;
     }
+    if (frames >= 4) {
+      lastSignal = performance.now();
+      report(smoothed);
+    } else if (lastSignal && performance.now() - lastSignal > 500) {
+      lastSignal = 0;
+      report(null);
+    }
+  }, 70);
+}
 
-    const color = absCents > 40 ? 'text-red-500' : absCents > 20 ? 'text-yellow-500' : 'text-yellow-400';
+function useMicrophone() {
+  const current = useRef<Capture | null>(null);
+  const [state, setState] = useState<'off' | 'pending' | 'on'>('off');
+  const [pitch, setPitch] = useState<number | null>(null);
+  const [error, setError] = useState('');
 
-    return { text, sub, color };
+  const release = useCallback(() => {
+    const capture = current.current;
+    if (!capture) return;
+    current.current = null;
+    window.clearInterval(capture.timer);
+    capture.stream?.getTracks().forEach(track => track.stop());
+    void capture.context.close().catch(() => {});
+  }, []);
+
+  const stop = useCallback(() => {
+    release();
+    setPitch(null);
+    setState('off');
+  }, [release]);
+
+  useEffect(() => {
+    const hide = () => { if (document.hidden) stop(); };
+    document.addEventListener('visibilitychange', hide);
+    window.addEventListener('pagehide', stop);
+    return () => {
+      document.removeEventListener('visibilitychange', hide);
+      window.removeEventListener('pagehide', stop);
+      release();
+    };
+  }, [release, stop]);
+
+  const start = async () => {
+    if (current.current) return;
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError('tuner.noMic');
+      return;
+    }
+    setError('');
+    setState('pending');
+    let capture: Capture | undefined;
+    try {
+      const Context = window.AudioContext ?? (window as typeof window & { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      capture = { context: new Context() };
+      current.current = capture;
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      });
+      // Permission can resolve after cancellation, unmount or a new attempt.
+      if (current.current !== capture) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      capture.stream = stream;
+      const track = stream.getAudioTracks()[0];
+      if (!track || track.readyState === 'ended') throw new DOMException('', 'NotFoundError');
+      track.addEventListener('ended', () => {
+        if (current.current === capture) {
+          stop();
+          setError('tuner.micError');
+        }
+      }, { once: true });
+      if (capture.context.state === 'suspended') await capture.context.resume();
+      if (current.current !== capture) return;
+      capture.timer = observePitch(capture.context, stream, setPitch);
+      setState('on');
+    } catch (reason) {
+      if (capture && current.current !== capture) return;
+      stop();
+      const name = reason instanceof Error ? reason.name : '';
+      if (name === 'NotAllowedError') setError('tuner.micDenied');
+      else if (name === 'NotFoundError') setError('tuner.noMic');
+      else setError('tuner.micError');
+    }
   };
 
-  const instruction = getTuningInstruction();
+  return { state, pitch, error, start, stop };
+}
 
-  // ── Render ─────────────────────────────────────────────────────────────────
-
+const Scale = memo(function Scale() {
   return (
-    <div className="flex flex-col h-full bg-transparent text-text-primary overflow-hidden relative font-sans">
-
-      {/* Top Bar */}
-      <div className="flex items-center justify-between px-6 py-4 bg-bg-secondary/50 backdrop-blur-md z-20 border-b border-border-color">
-        <div className="flex items-center gap-3">
-          <div className={`p-2 rounded-full transition-colors ${isListening ? 'bg-jumas-green/20 text-jumas-green' : 'bg-bg-elevated text-text-secondary'}`}>
-            <Mic size={20} />
-          </div>
-          <button
-            className="flex items-center gap-2 bg-bg-elevated hover:bg-bg-secondary px-4 py-2 rounded-xl transition-all text-text-primary"
-            onClick={() => !isListening ? startListening() : stopListening()}
-          >
-            <span className="font-bold text-sm">{t('tuner.guitar')}</span>
-            <ChevronDown size={16} className="text-text-secondary" />
-          </button>
-        </div>
-      </div>
-
-      {/* Main Content */}
-      <div className="flex-1 relative flex flex-col items-center justify-between overflow-hidden py-6 md:py-8">
-
-        {/* String lines background */}
-        <div className="absolute inset-0 flex justify-center gap-6 sm:gap-8 md:gap-12 px-4 pointer-events-none">
-          {TUNING_DATA.map((s, idx) => (
-            <div
-              key={idx}
-              className={`w-[1px] h-full bg-gradient-to-b from-border-color via-border-color/50 to-transparent transition-all duration-500 ${selectedString === s.string ? 'opacity-100' : 'opacity-60'}`}
-            >
-              {selectedString === s.string && (
-                <motion.div layoutId="string-glow" className="absolute inset-0 bg-jumas-green/20 blur-sm" />
-              )}
-            </div>
-          ))}
-        </div>
-
-        {/* Note display */}
-        <div className="flex-1 flex items-center justify-center relative z-10 w-full min-h-[150px]">
-          <div className="text-center px-4">
-            <AnimatePresence mode="wait">
-              {error ? (
-                <motion.div
-                  key="error"
-                  initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}
-                  className="bg-red-500/10 text-red-500 p-4 rounded-xl max-w-sm mx-auto border border-red-500/20"
-                >
-                  <p className="font-bold mb-1">{t('tuner.errorTitle')}</p>
-                  <p className="text-sm">{error}</p>
-                </motion.div>
-              ) : isListening && note ? (
-                <motion.div
-                  key="note"
-                  initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}
-                  className="space-y-2 md:space-y-4"
-                >
-                  {/* Large note name — uses layout animation so it doesn't "flash" on change */}
-                  <motion.div
-                    layout
-                    className={`text-7xl md:text-8xl font-black tracking-tighter transition-colors duration-300 ${getTunerColor()}`}
-                  >
-                    {note}
-                  </motion.div>
-                  <div className="text-xs md:text-sm font-bold text-text-secondary uppercase tracking-[0.2em]">
-                    {pitch?.toFixed(1)} Hz
-                  </div>
-                </motion.div>
-              ) : (
-                <motion.p
-                  key="prompt"
-                  initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-                  className="text-base sm:text-lg md:text-xl text-text-secondary font-medium"
-                >
-                  {t('tuner.prompt')}
-                </motion.p>
-              )}
-            </AnimatePresence>
-          </div>
-        </div>
-
-        {/* Bottom: Needle + Instruction + String Buttons */}
-        <div className="w-full flex flex-col items-center gap-4 md:gap-6 relative z-20 pb-2 md:pb-6">
-
-          {/* Tuning Meter */}
-          <div className="w-full max-w-md relative flex flex-col items-center gap-2 px-6">
-
-            {/* Tick marks + needle */}
-            <div className="w-full h-12 relative flex items-center justify-center">
-              <div className="absolute inset-0 flex justify-between items-end px-2">
-                {[...Array(21)].map((_, i) => (
-                  <div
-                    key={i}
-                    className={`w-0.5 rounded-full transition-all ${
-                      i === 10 ? 'h-8 bg-text-secondary' : i % 5 === 0 ? 'h-5 bg-border-color' : 'h-3 bg-border-color/50'
-                    }`}
-                  />
-                ))}
-              </div>
-
-              {isListening && note && (
-                <motion.div
-                  animate={{ x: `${Math.max(-100, Math.min(100, (cents / 50) * 100))}%` }}
-                  transition={{ type: 'spring', stiffness: 60, damping: 18 }}
-                  className={`absolute bottom-0 w-1.5 h-10 z-20 rounded-full transition-colors duration-500 shadow-lg ${
-                    Math.abs(cents) <= 8 ? 'bg-jumas-green shadow-jumas-green/40'
-                    : Math.abs(cents) <= 20 ? 'bg-yellow-400 shadow-yellow-400/40'
-                    : Math.abs(cents) <= 40 ? 'bg-yellow-500 shadow-yellow-500/40'
-                    : 'bg-red-500 shadow-red-500/40'
-                  }`}
-                />
-              )}
-            </div>
-
-            {/* Fill bar showing deviation amount */}
-            {isListening && note && Math.abs(cents) > 8 && (
-              <div className="w-full h-1.5 bg-bg-elevated rounded-full overflow-hidden relative">
-                {/* center marker */}
-                <div className="absolute left-1/2 top-0 bottom-0 w-px bg-text-secondary/40" />
-                <motion.div
-                  animate={{
-                    width: `${Math.min(50, Math.abs(cents / 50) * 50)}%`,
-                    x: cents < 0 ? '-100%' : '0%',
-                    left: cents < 0 ? '50%' : '50%',
-                  }}
-                  transition={{ type: 'spring', stiffness: 80, damping: 20 }}
-                  className={`absolute top-0 h-full rounded-full ${
-                    Math.abs(cents) <= 20 ? 'bg-yellow-400'
-                    : Math.abs(cents) <= 40 ? 'bg-yellow-500'
-                    : 'bg-red-500'
-                  }`}
-                  style={{
-                    left: '50%',
-                    transform: cents < 0 ? 'translateX(-100%)' : 'translateX(0%)',
-                    width: `${Math.min(50, (Math.abs(cents) / 50) * 50)}%`,
-                  }}
-                />
-              </div>
-            )}
-          </div>
-
-          {/* Tuning instruction */}
-          <div className="min-h-[56px] flex flex-col items-center justify-center gap-0.5">
-            <AnimatePresence mode="wait">
-              {instruction && (
-                <motion.div
-                  key={instruction.text}
-                  initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.25 }}
-                  className="flex flex-col items-center gap-0.5"
-                >
-                  <span className={`text-lg font-black tracking-wide ${instruction.color}`}>
-                    {instruction.text}
-                  </span>
-                  {instruction.sub && (
-                    <span className={`text-xs font-semibold opacity-80 ${instruction.color}`}>
-                      {instruction.sub}
-                    </span>
-                  )}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* String Buttons */}
-          <div className="flex justify-center gap-2 sm:gap-4 md:gap-6 px-2 w-full max-w-lg mx-auto">
-            {TUNING_DATA.map((s) => (
-              <div key={s.string} className="flex flex-col items-center gap-2 flex-1">
-                <button
-                  onClick={() => {
-                    setSelectedString(s.string);
-                    if (!isListening) startListening();
-                  }}
-                  className={`relative w-10 h-14 sm:w-12 sm:h-16 md:w-14 md:h-20 flex items-center justify-center transition-all duration-300 group ${
-                    selectedString === s.string ? 'scale-110' : 'hover:scale-105'
-                  }`}
-                >
-                  <div className={`absolute inset-0 rounded-full rounded-tl-none rotate-45 border-2 transition-all duration-300 ${
-                    selectedString === s.string
-                      ? 'bg-jumas-green/20 border-jumas-green shadow-[0_0_20px_rgba(34,197,94,0.3)]'
-                      : 'bg-bg-secondary border-border-color group-hover:border-text-secondary'
-                  }`} />
-                  <div className="relative z-10 flex flex-col items-center">
-                    <span className={`text-xs sm:text-sm md:text-base font-black transition-colors ${selectedString === s.string ? 'text-jumas-green' : 'text-text-secondary'}`}>
-                      {s.note[0]}<sub className="text-[9px] sm:text-[10px]">{s.note[1]}</sub>
-                    </span>
-                  </div>
-                </button>
-                <span className={`text-[10px] sm:text-xs font-bold transition-colors ${selectedString === s.string ? 'text-jumas-green' : 'text-text-secondary'}`}>
-                  {s.name}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom Navigation */}
-      <div className="bg-bg-secondary/50 border-t border-border-color px-4 py-3 flex items-center justify-around z-30">
-        <button
-          onClick={() => setMode('chromatic')}
-          className={`flex flex-col items-center gap-1 transition-all ${mode === 'chromatic' ? 'text-jumas-green' : 'text-text-secondary hover:text-text-primary'}`}
-        >
-          <Hash size={20} />
-          <span className="text-[10px] font-bold uppercase tracking-wider">{t('tuner.chromatic')}</span>
-        </button>
-        <button
-          onClick={() => setMode('string-by-string')}
-          className={`flex flex-col items-center gap-1 transition-all relative ${mode === 'string-by-string' ? 'text-jumas-green' : 'text-text-secondary hover:text-text-primary'}`}
-        >
-          <div className="flex gap-0.5">
-            <div className="w-0.5 h-4 bg-current rounded-full" />
-            <div className="w-0.5 h-4 bg-current rounded-full" />
-            <div className="w-0.5 h-4 bg-current rounded-full" />
-          </div>
-          <span className="text-[10px] font-bold uppercase tracking-wider">{t('tuner.stringByString')}</span>
-          {mode === 'string-by-string' && (
-            <div className="absolute -top-1 left-1/2 -translate-x-1/2 flex gap-0.5">
-              <div className="w-1 h-1 bg-jumas-green rounded-full" />
-              <div className="w-1 h-1 bg-jumas-green rounded-full" />
-              <div className="w-1 h-1 bg-jumas-green rounded-full" />
-            </div>
-          )}
-        </button>
-      </div>
-
-      {error && (
-        <div className="absolute top-24 left-4 right-4 z-50 flex items-center gap-3 p-4 bg-red-500/10 border border-red-500/20 text-red-500 rounded-2xl text-sm font-medium backdrop-blur-md">
-          <AlertCircle size={18} />
-          {error}
-        </div>
-      )}
+    <div className="tuner-scale" aria-hidden="true">
+      {Array.from({ length: 41 }, (_, i) => {
+        const angle = (i - 20) * 3.2;
+        const value = (i - 20) * 2.5;
+        return (
+          <span key={i} style={{ transform: `rotate(${angle}deg)` }}>
+            {i % 10 === 0 && <b style={{ transform: `rotate(${-angle}deg)` }}>{value > 0 && '+'}{value}</b>}
+          </span>
+        );
+      })}
     </div>
   );
-};
+});
+
+export function Tuner({ onBack }: { onBack?: () => void }) {
+  const { t, i18n } = useTranslation();
+  const { state, pitch, error, start, stop } = useMicrophone();
+  const [chromatic, setChromatic] = useState(false);
+  const [selected, setSelected] = useState<number | null>(null);
+  const target = chromatic ? null : selected;
+  const detected = pitch ? Math.round(69 + 12 * Math.log2(pitch / 440)) : null;
+  const reference = target ?? detected;
+  const cents = pitch && reference !== null ? Math.round(1200 * Math.log2(pitch / frequency(reference))) : null;
+  const inTune = cents !== null && Math.abs(cents) <= 8;
+  const tooFar = cents !== null && Math.abs(cents) > 100;
+  const note = detected ?? target;
+  const hz = pitch ?? (target !== null ? frequency(target) : null);
+  const angle = Math.max(-50, Math.min(50, cents ?? 0)) * 1.28;
+  const buttonLabel = { off: 'tuner.start', pending: 'common.cancel', on: 'tuner.stop' };
+  const MicIcon = { off: Mic, pending: X, on: MicOff }[state];
+
+  function instruction() {
+    if (state === 'pending') return t('common.wait');
+    if (state === 'off' && !chromatic && !target) return t('tuner.prompt');
+    if (cents === null) return t(chromatic ? 'tuner.ready' : 'tuner.listen');
+    if (tooFar) return t('tuner.checkString');
+    if (inTune) return t('tuner.inTune');
+    return t(cents < 0 ? 'tuner.tighten' : 'tuner.loosen');
+  }
+
+  return (
+    <main className="jumas-page">
+      <SectionHeading title={t('songbook.tuner')} action={onBack && (
+        <button type="button" className="tuner-back" onClick={onBack}>
+          <ArrowLeft size={17} /> {t('common.back')}
+        </button>
+      )} />
+      <div className="tuner-instrument">
+        <section className="tuner-display" data-tuned={inTune}>
+          <div className="tuner-reference">
+            <span><Guitar size={19} /> {t('tuner.guitar')}</span>
+            <span>A₄ = 440 Hz</span>
+          </div>
+          <div className="tuner-dial">
+            <Scale />
+            {cents !== null && (
+              <span className="tuner-needle" aria-hidden="true" style={{ transform: `rotate(${angle}deg)` }} />
+            )}
+            <div className="tuner-note">
+              {note !== null
+                ? <span>{NOTES[note % 12]}<sub>{octave(note)}</sub></span>
+                : <AudioLines size={52} strokeWidth={1.35} aria-hidden="true" />}
+            </div>
+          </div>
+          <div className="tuner-value">
+            {hz !== null && <span>{hz.toLocaleString(i18n.language, { maximumFractionDigits: 1, minimumFractionDigits: 1 })} Hz</span>}
+            {cents !== null && <span>{cents > 0 && '+'}{cents} cents</span>}
+          </div>
+          <div className="tuner-advice" role="status">
+            {inTune && <Check size={19} />}
+            {cents !== null && !inTune && !tooFar && (cents < 0 ? <ArrowUp size={18} /> : <ArrowDown size={18} />)}
+            {instruction()}
+          </div>
+        </section>
+        <section className="tuner-settings">
+          <div className="tuner-modes">
+            <button type="button" aria-pressed={!chromatic} onClick={() => setChromatic(false)}>{t('tuner.stringByString')}</button>
+            <button type="button" aria-pressed={chromatic} onClick={() => setChromatic(true)}>{t('tuner.chromatic')}</button>
+          </div>
+          {chromatic ? (
+            <div className="tuner-notes" aria-hidden="true">
+              {NOTES.map((name, index) => (
+                <span key={name} data-active={detected !== null && detected % 12 === index}>{name}</span>
+              ))}
+            </div>
+          ) : (
+            <div className="tuner-strings">
+              {STRINGS.map(({ number, midi, name }) => (
+                <button type="button" key={number}
+                  aria-label={`${t('tuner.string', { number })}, ${t('tuner.notes.' + name)}, ${noteLabel(midi)}`}
+                  aria-pressed={selected === midi}
+                  data-detected={!selected && detected === midi}
+                  onClick={() => setSelected(selected === midi ? null : midi)}>
+                  <span>{number}ª</span>
+                  <strong>{NOTES[midi % 12]}<sub>{octave(midi)}</sub></strong>
+                  <span>{t('tuner.notes.' + name)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <button type="button" className="jumas-primary tuner-mic" data-listening={state === 'on'}
+            onClick={state === 'off' ? start : stop}>
+            <MicIcon size={18} /> {t(buttonLabel[state])}
+          </button>
+          {error && <p role="alert" className="tuner-error"><AlertCircle size={18} /> {t(error)}</p>}
+        </section>
+      </div>
+    </main>
+  );
+}

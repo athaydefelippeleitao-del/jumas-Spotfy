@@ -1,0 +1,221 @@
+/* Seções do cancioneiro */
+.jumas-page {
+  width: min(1180px, 92%);
+  margin-inline: auto;
+  padding-block: 26px calc(42px + var(--dock-height));
+  color: var(--text-primary);
+}
+.jumas-heading {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  min-height: 142px;
+  border-radius: 18px;
+  background: #fff1d8;
+  color: #173450;
+  padding: 24px clamp(22px, 3vw, 44px);
+  margin-bottom: clamp(20px, 2.2vw, 30px);
+}
+.jumas-heading::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, #fff1d8 max(28%, 100% - 422px), transparent max(57%, 100% - 208px)), url('/santuario.webp') right center / auto 100% no-repeat;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px #946c232d;
+}
+.jumas-titles { min-width: 0; }
+.jumas-titles > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 11px/1.35 Inter, sans-serif;
+  letter-spacing: .135em;
+  color: #825719;
+  text-transform: uppercase;
+}
+.jumas-titles h1 {
+  margin: 6px 0 0;
+  font: 600 clamp(36px, 4.2vw, 48px)/1.08 var(--book-font);
+  letter-spacing: -.045em;
+  overflow-wrap: anywhere;
+}
+.jumas-action { margin-left: auto; margin-right: 242px; flex: none; }
+.jumas-action > button { box-shadow: 0 3px 16px #35201022; }
+.jumas-primary {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  min-height: 44px;
+  padding: 10px 17px;
+  background: #1c3b59;
+  color: #fff;
+  font: 600 14px/1.3 Inter, sans-serif;
+}
+.jumas-primary:hover { background: #294f71; }
+.dark .jumas-primary { background: #345b80; }
+.jumas-heading .jumas-primary { background: #183650; color: white; }
+.jumas-primary:disabled { cursor: default; opacity: .6; }
+@media (max-width: 700px) {
+  .jumas-page { padding-block: 16px calc(24px + var(--dock-height)); }
+  .jumas-heading { padding: 16px 18px; min-height: 108px; border-radius: 15px; gap: 8px; }
+  .jumas-heading::before {
+    background: linear-gradient(90deg, #fff1d8 10%, #fff1d8df 39%, transparent 77%), url('/santuario.webp') right center / auto 100% no-repeat;
+  }
+  .jumas-titles > span { font-size: 9px; letter-spacing: .085em; gap: 5px; }
+  .jumas-titles h1 { font-size: clamp(29px, 8vw, 36px); }
+  .jumas-heading:has(.jumas-action) {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    padding-block: 12px;
+  }
+  .jumas-action { margin: 0; }
+  .jumas-action .jumas-primary, .jumas-action .tuner-back { font-size: 13px; padding: 7px 12px; gap: 6px; min-height: 38px; }
+}
+@media (max-width: 375px) {
+  .jumas-heading { padding: 14px; }
+  .jumas-titles > span { font-size: 8px; letter-spacing: .055em; }
+}
+
+.modal-wait .load-error { color: white; background: #183650; padding: 22px; border-radius: 14px; margin: 18px; }
+.find-input, .find-tabs, .find-grid button, .find-rows li, .find-back, .find-more, .find-page h2 {
+  display: flex;
+  align-items: center;
+}
+.find-input {
+  gap: 13px;
+  padding: 0 10px 0 18px;
+  color: var(--ink-light);
+  background: var(--bg-elevated);
+  border: 1px solid var(--paper-rule);
+  border-radius: 14px;
+  box-shadow: 0 3px 8px #19375206;
+}
+.find-input:focus-within { border-color: var(--gold); box-shadow: 0 0 0 3px #b3904d24; }
+.find-input input { min-width: 0; flex: 1; height: 54px; outline: none; color: var(--text-primary); font-size: 16px; }
+.find-input input::-webkit-search-cancel-button { display: none; }
+.find-input input::placeholder { color: var(--text-secondary); }
+.find-input button, .find-favorite, .find-delete {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 42px;
+  flex-shrink: 0;
+  color: var(--ink-light);
+  border-radius: 12px;
+}
+.find-tabs {
+  overflow-x: auto;
+  gap: 26px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--paper-rule);
+}
+.find-tabs button {
+  flex: none;
+  font-size: 14px;
+  min-height: 54px;
+  padding: 8px 2px 4px;
+  border-bottom: 3px solid transparent;
+  color: var(--text-secondary);
+  font-weight: 550;
+}
+.find-tabs button[aria-pressed=true] { color: var(--navy); font-weight: 700; border-color: #b18b48; }
+.find-page h2 {
+  gap: 12px;
+  margin: 0 0 14px;
+  color: var(--navy);
+  font: 600 28px/1.15 var(--book-font);
+  letter-spacing: -.035em;
+}
+.find-page h2 small { font: 600 13px Inter,sans-serif; color: var(--gold); letter-spacing: normal; }
+.find-page section + section { margin-top: 28px; }
+.find-grid, .find-rows { display: grid; gap: 12px; }
+.find-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.find-rows { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 24px; }
+.find-grid button, .find-rows li {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+}
+.find-grid button { gap: 12px; padding: 12px; border-radius: 14px; text-align: left; }
+.find-grid button span + span { flex: 1; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; color: var(--navy); }
+.find-grid button > svg { flex: none; color: var(--text-secondary); }
+.find-thumb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  position: relative;
+  border-radius: 9px;
+  background: var(--tint);
+  color: var(--ink-light);
+  overflow: hidden;
+}
+.find-thumb.artist { border-radius: 50%; }
+.find-thumb img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.find-rows li {
+  border-width: 0 0 1px;
+  padding: 3px 8px;
+  background: none;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+}
+.find-rows .index-row { padding: 10px 6px; min-width: 0; flex: 1; gap: 13px; }
+.find-rank { width: 22px; text-align: center; flex: none; font: 600 19px var(--book-font); color: var(--gold); }
+.find-favorite[aria-pressed=true], .find-delete:hover { color: #c04c47; }
+.dark .find-favorite[aria-pressed=true], .dark .find-delete:hover { color: #ff9993; }
+.find-grid button:hover, .find-favorite:hover, .find-delete:hover, .find-input button:hover { background: var(--tint); }
+.find-more, .find-back { font-size: 14px; font-weight: 600; color: var(--navy); min-height: 44px; gap: 6px; }
+.find-more { margin: 12px auto 0; }
+.find-more:hover, .find-back:hover { color: var(--gold); }
+.find-empty { color: var(--text-secondary); text-align: center; padding: 48px 0; font-size:14px; }
+.find-empty svg { margin: 0 auto 18px; }
+.find-empty h2 { justify-content: center; margin-bottom: 6px; }
+.reader.with-search { grid-template-columns: clamp(325px, 32vw, 430px) minmax(0, 1fr); }
+.find-compact { overflow-y: auto; padding: 0 12px 28px 0; }
+.find-compact .find-rows, .find-compact .find-grid { grid-template-columns: 100%; }
+.find-compact .find-tabs { gap: 12px; }
+.find-compact .find-tabs button { font-size: 12px; }
+.find-compact .find-rows li { padding-inline: 0; }
+.find-compact .index-row { gap: 9px; }
+.find-compact .find-thumb { width: 34px; height: 34px; }
+.find-compact .find-input input { height: 46px; }
+.find-compact .find-input input::placeholder { font-size: 13px; }
+.find-compact h2 { font-size: 23px; }
+.reading-mode .find-compact { display: none; }
+@media (max-width: 900px) {
+  .find-compact { display: none; }
+  .find-grid, .find-rows { grid-template-columns: minmax(0,1fr); }
+  .find-grid { gap: 8px; }
+  .find-rows li { padding-inline: 0; }
+  .find-rows .index-row { padding-inline: 0; gap: 9px; }
+  .find-rows .index-row[aria-current] { box-shadow: none; }
+  .find-page h2 { font-size: 24px; margin-bottom: 10px; }
+  .find-thumb { width: 40px; height: 40px; }
+  .find-tabs { justify-content: space-between; gap: 10px; margin-bottom: 20px; }
+  .find-tabs button { font-size: clamp(11px, 3.25vw, 14px); padding-inline: 0; min-height: 48px; }
+  .find-input { padding-inline: 12px 6px; gap: 9px; }
+  .find-input input { height: 48px; }
+  .find-input input::placeholder { font-size: 13px; }
+}
+
+.connection-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  gap: 8px;
+  font-size: 13px;
+  color: white;
+  font-weight: 600;
+}
+#root:has(.connection-banner) .reader:not(.reading-mode) {
+  height: calc(100dvh - var(--header-height) - var(--dock-height) - 34px);
+}
+#root:has(.connection-banner) .access-page { top: 34px; }

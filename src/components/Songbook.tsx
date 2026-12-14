@@ -2,31 +2,35 @@ import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { categories as initialCategories } from '../data/mockData';
 import { ChevronLeft, Search, Music, Maximize2, Minimize2, Plus, Trash2, Edit2, ChevronRight, Heart, FileText, ExternalLink, Minus, Type, Play, Pause, FastForward, Rewind, MousePointer2 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
-import { DeleteConfirmModal } from './DeleteConfirmModal';
-import { DeleteSongbookConfirmModal } from './DeleteSongbookConfirmModal';
-import { ManageCategoriesModal } from './ManageCategoriesModal';
-import { ManageArtistsModal } from './ManageArtistsModal';
-import { PdfViewer } from './PdfViewer';
 import { Header, type Destination } from './Header';
-import { Library, searchKey, type Book } from './Library';
-import { UserManagementModal } from './UserManagementModal';
-import { ProfileView } from './ProfileView';
-import { Tuner } from './Tuner';
-import { PlaylistsView } from './PlaylistsView';
-import { AcademyView } from './AcademyView';
-import { AddToPlaylistModal } from './AddToPlaylistModal';
+import { Library, type Book } from './Library';
 import { Toast, ToastType } from './Toast';
 import { Settings, User, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { renderSongContent, extractChords, extractCustomChords } from '../utils/chordParser';
-import { ChordDiagrams } from './ChordDiagrams';
 import { SongCover } from './SongCover';
 import { loadFromCache, saveToCache } from '../hooks/useOfflineCache';
 
-const AddSongModal = React.lazy(() => import('./AddSongModal').then(module => ({ default: module.AddSongModal })));
-const AddSongbookModal = React.lazy(() => import('./AddSongbookModal').then(module => ({ default: module.AddSongbookModal })));
-const AdminSettingsModal = React.lazy(() => import('./AdminSettingsModal').then(module => ({ default: module.AdminSettingsModal })));
+import { BookIndex } from './BookIndex';
+import { SearchView, useSongSearch } from './SearchView';
+import { onDemand } from './onDemand';
+
+const PdfViewer = onDemand(() => import('./PdfViewer').then(m => m.PdfViewer));
+const ChordDiagrams = onDemand(() => import('./ChordDiagrams').then(m => m.ChordDiagrams));
+const PlaylistsView = onDemand(() => import('./PlaylistsView').then(m => m.PlaylistsView));
+const ProfileView = onDemand(() => import('./ProfileView').then(m => m.ProfileView));
+const Tuner = onDemand(() => import('./Tuner').then(m => m.Tuner));
+const AcademyView = onDemand(() => import('./AcademyView').then(m => m.AcademyView));
+const AddSongModal = onDemand(() => import('./AddSongModal').then(m => m.AddSongModal), true);
+const AddSongbookModal = onDemand(() => import('./AddSongbookModal').then(m => m.AddSongbookModal), true);
+const DeleteConfirmModal = onDemand(() => import('./DeleteConfirmModal').then(m => m.DeleteConfirmModal), true);
+const DeleteSongbookConfirmModal = onDemand(() => import('./DeleteSongbookConfirmModal').then(m => m.DeleteSongbookConfirmModal), true);
+const ManageCategoriesModal = onDemand(() => import('./ManageCategoriesModal').then(m => m.ManageCategoriesModal), true);
+const ManageArtistsModal = onDemand(() => import('./ManageArtistsModal').then(m => m.ManageArtistsModal), true);
+const UserManagementModal = onDemand(() => import('./UserManagementModal').then(m => m.UserManagementModal), true);
+const AdminSettingsModal = onDemand(() => import('./AdminSettingsModal').then(m => m.AdminSettingsModal), true);
+const AddToPlaylistModal = onDemand(() => import('./AddToPlaylistModal').then(m => m.AddToPlaylistModal), true);
+
 function groupSongLinks(song?: { videoUrl?: string; videoUrls?: string[] }) {
   const recordings: string[] = [];
   const documents: { url: string; type: 'pdf' | 'source' }[] = [];
@@ -140,9 +144,6 @@ export const Songbook: React.FC = () => {
       saveToCache('artists', fresh);
     }).catch(() => { /* mantém os artistas disponíveis offline */ });
 
-    get('playlists').then(({ rows }) => {
-      if (!signal.aborted) setPlaylists(rows.map((playlist: any) => ({ ...playlist, id: String(playlist.id) })));
-    }).catch(() => { /* as listas pessoais precisam de conexão */ });
     return () => controller.abort();
   }, [loadAttempt]);
 
@@ -200,6 +201,30 @@ export const Songbook: React.FC = () => {
   const [isAddToPlaylistModalOpen, setIsAddToPlaylistModalOpen] = useState(false);
   const [songToAddToPlaylist, setSongToAddToPlaylist] = useState<string | null>(null);
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
+
+  // Personal lists are only needed in the playlists view and the reader's picker.
+  const needsLists = isListsActive || isAddToPlaylistModalOpen;
+  const [listsLoaded, setListsLoaded] = useState(false);
+  const [listsFailed, setListsFailed] = useState(false);
+  const [listsAttempt, setListsAttempt] = useState(0);
+  useEffect(() => {
+    if (!needsLists || listsLoaded) return;
+    const controller = new AbortController();
+    setListsFailed(false);
+    fetch('/api/playlists', { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw Error('playlists');
+        return response.json();
+      })
+      .then(({ playlists }) => {
+        if (controller.signal.aborted) return;
+        setPlaylists(playlists.map((list: any) => ({ ...list, id: String(list.id) })));
+        setListsLoaded(true);
+      })
+      .catch(() => { if (!controller.signal.aborted) setListsFailed(true); });
+    return () => controller.abort();
+  }, [needsLists, listsLoaded, listsAttempt]);
+
   const [fontSize, setFontSize] = useState(() => {
     try {
       const saved = Number(localStorage.getItem('jumas-score-size'));
@@ -218,7 +243,7 @@ export const Songbook: React.FC = () => {
   const [showAutoScrollPanel, setShowAutoScrollPanel] = useState(false);
   const isAutoScrollingRef = React.useRef(false);
   const accumulatedScrollRef = React.useRef(0);
-  
+
   useEffect(() => {
     isAutoScrollingRef.current = isAutoScrolling;
   }, [isAutoScrolling]);
@@ -251,7 +276,7 @@ export const Songbook: React.FC = () => {
 
   useEffect(() => {
     if (!isAutoScrolling) return;
-    
+
     let lastTime = performance.now();
     let accumulated = 0;
     let frameId: number;
@@ -282,14 +307,14 @@ export const Songbook: React.FC = () => {
       if (accumulated >= 1) {
         const move = Math.floor(accumulated);
         accumulated -= move;
-        
+
         const scrollEl = findScrollableElement();
-        
+
         if (scrollEl) {
           // Scroll the found scrollable element
           const prevTop = scrollEl.scrollTop;
           scrollEl.scrollTop = prevTop + move;
-          
+
           const isAtBottom = Math.ceil(scrollEl.scrollTop + scrollEl.clientHeight) >= scrollEl.scrollHeight - 5;
           if (isAtBottom) {
             setIsAutoScrolling(false);
@@ -299,7 +324,7 @@ export const Songbook: React.FC = () => {
           // Fallback: scroll the window
           const prevY = window.scrollY;
           window.scrollBy(0, move);
-          
+
           const isAtBottom = Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight - 5;
           if (isAtBottom || window.scrollY === prevY) {
             setIsAutoScrolling(false);
@@ -327,19 +352,14 @@ export const Songbook: React.FC = () => {
 
   const searchInputRef = React.useRef<HTMLInputElement>(null);
 
-  // Derive categories for the active songbook or favorites
-  const currentSongs = isListsActive 
-    ? songs.filter(s => s.isFavorite)
-    : songs.filter(s => s.songbookId === activeSongbookId);
-    
-  const currentCategories = Array.from(new Set(currentSongs.map(s => s.category)));
-  const displayCategories = categories.filter(c => currentCategories.includes(c));
-  const customCategories = currentCategories.filter(c => !categories.includes(c)).sort();
-  const finalCategories = Array.from(new Set(['Todos', ...displayCategories, ...customCategories]));
-
-  const topSongs = React.useMemo(() => isGlobalSearchActive
-    ? [...songs].sort((a, b) => (b.view_count || 0) - (a.view_count || 0)).slice(0, 10)
-    : [], [songs, isGlobalSearchActive]);
+  const currentSongs = React.useMemo(() => activeSongbookId
+    ? songs.filter(song => song.songbookId === activeSongbookId) : [], [songs, activeSongbookId]);
+  const finalCategories = React.useMemo(() => {
+    const available = new Set(currentSongs.map(song => song.category));
+    const ordered = categories.filter(name => available.has(name));
+    const other = [...available].filter(name => !categories.includes(name)).sort();
+    return [...new Set(['Todos', ...ordered, ...other])];
+  }, [categories, currentSongs]);
   useEffect(() => {
     if (!selectedSongId) setReadingMode(false);
   }, [selectedSongId]);
@@ -394,18 +414,18 @@ export const Songbook: React.FC = () => {
           const data = await res.json();
           const createdSb = { ...data.songbook, id: data.songbook.id.toString() };
           setSongbooks(prev => [...prev, createdSb]);
-          
+
           // Automatically select the new songbook
           setActiveSongbookId(createdSb.id);
           setSearchQuery('');
-          
+
           // If it has a PDF and no songs are being imported, show the PDF view
           if (createdSb.pdfUrl && (!importedSongs || importedSongs.length === 0)) {
             setIsPdfActive(true);
           } else {
             setIsPdfActive(false);
           }
-          
+
           if (importedSongs && importedSongs.length > 0) {
             for (const s of importedSongs) {
               const imported = await fetch('/api/songs', {
@@ -419,9 +439,9 @@ export const Songbook: React.FC = () => {
             const songRes = await fetch('/api/songs');
             if (songRes.ok) {
               const songData = await songRes.json();
-              setSongs(songData.songs.map((s: any) => ({ 
-                ...s, 
-                id: s.id.toString(), 
+              setSongs(songData.songs.map((s: any) => ({
+                ...s,
+                id: s.id.toString(),
                 songbookId: s.songbookId.toString(),
                 artistId: s.artistId?.toString(),
                 artistIds: s.artistIds || [],
@@ -440,21 +460,21 @@ export const Songbook: React.FC = () => {
       // The book already exists. Retrying creation could add it a second time.
       alert(t('songbook.importIncomplete'));
     }
-    
+
     setSongbookToEdit(null);
   };
 
-  const handleAddSong = async (newSong: { 
-    id?: string; 
-    title: string; 
-    category: string; 
-    number: number; 
-    content: string; 
+  const handleAddSong = async (newSong: {
+    id?: string;
+    title: string;
+    category: string;
+    number: number;
+    content: string;
     content_simplified?: string;
     content_lyrics?: string;
-    songbookId: string; 
-    artistId?: string; 
-    imageUrl?: string; 
+    songbookId: string;
+    artistId?: string;
+    imageUrl?: string;
     videoUrl?: string;
     videoUrls?: string[];
   }) => {
@@ -466,12 +486,12 @@ export const Songbook: React.FC = () => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(newSong)
         });
-        
+
         if (res.ok) {
           const saved = await res.json();
           const changes = 'imageUrl' in saved ? { ...newSong, imageUrl: saved.imageUrl } : newSong;
           setSongs(prev => prev.map(s => s.id === newSong.id ? { ...s, ...changes } : s));
-          
+
           if (!categories.includes(newSong.category)) {
             setCategories(prev => [...prev, newSong.category]);
           }
@@ -485,7 +505,7 @@ export const Songbook: React.FC = () => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(newSong)
         });
-        
+
         if (res.ok) {
           const data = await res.json();
           const songEntry = {
@@ -498,13 +518,13 @@ export const Songbook: React.FC = () => {
             videoUrl: data.song.videoUrl,
             videoUrls: data.song.videoUrls || []
           };
-          
+
           setSongs(prev => [...prev, songEntry].sort((a, b) => a.number - b.number));
-          
+
           if (!categories.includes(newSong.category)) {
             setCategories(prev => [...prev, newSong.category]);
           }
-          
+
           setActiveSongbookId(songEntry.songbookId);
           setActiveCategory(songEntry.category);
           setSelectedSongId(songEntry.id);
@@ -570,22 +590,9 @@ export const Songbook: React.FC = () => {
     }
   };
 
-  const searchTerm = searchKey(searchQuery);
-  const filteredSongs = React.useMemo(() => {
-    if (!isGlobalSearchActive && !activeSongbookId) return [];
-    return songs.filter(song => {
-      if (!isGlobalSearchActive && song.songbookId !== activeSongbookId) return false;
-      if (!searchTerm) return isGlobalSearchActive || activeCategory === 'Todos' || song.category === activeCategory;
-      const book = songbooks.find(item => item.id === song.songbookId);
-      const byArtist = artists.some(artist =>
-        (artist.id === song.artistId || song.artistIds?.includes(artist.id)) && searchKey(artist.name).includes(searchTerm));
-      return byArtist || searchKey(song.title).includes(searchTerm) || String(song.number).includes(searchTerm)
-        || !!(book && searchKey(book.name).includes(searchTerm));
-    }).sort((a, b) => a.number - b.number);
-  }, [songs, artists, songbooks, searchTerm, activeCategory, activeSongbookId, isGlobalSearchActive]);
-
-  const filteredArtists = isGlobalSearchActive && searchTerm
-    ? artists.filter(artist => searchKey(artist.name).includes(searchTerm)) : [];
+  const results = useSongSearch(isGlobalSearchActive ? songs : currentSongs, songbooks, artists, React.useDeferredValue(searchQuery),
+    isGlobalSearchActive, activeSongbookId, activeCategory);
+  const { filteredSongs } = results;
 
   const handleNextSong = () => {
     if (!selectedSongId || filteredSongs.length <= 1) return;
@@ -605,6 +612,8 @@ export const Songbook: React.FC = () => {
   const { recordings, documents } = groupSongLinks(selectedSong);
   const chordContent = songTab === 'principal' ? selectedSong?.content :
     songTab === 'simplified' ? selectedSong?.content_simplified : '';
+  const chords = React.useMemo(() => extractChords(chordContent || ''), [chordContent]);
+  const customChords = React.useMemo(() => extractCustomChords(chordContent || ''), [chordContent]);
   const activeSongbook = songbooks.find(sb => sb.id === activeSongbookId);
   useEffect(() => {
     if (!pendingBook.current || isLoadingSongs) return;
@@ -615,9 +624,13 @@ export const Songbook: React.FC = () => {
   }, [activeSongbookId, isLoadingSongs, currentSongs.length, activeSongbook?.pdfUrl, songsError, selectedSongId]);
 
   const selectedArtist = selectedSong?.artistId ? artists.find(a => a.id === selectedSong?.artistId) : null;
-  const selectedArtistProfile = artists.find(a => a.id === selectedArtistProfileId);
+  const selectedArtistProfile = results.byArtist.get(selectedArtistProfileId ?? '');
+  const artistSongs = React.useMemo(() => selectedArtistProfileId
+    ? songs.filter(s => s.artistId === selectedArtistProfileId || s.artistIds?.includes(selectedArtistProfileId))
+    : [], [songs, selectedArtistProfileId]);
 
   const navigate = (destination: Destination, query = '') => {
+    window.scrollTo(0, 0);
     setActiveSongbookId(null);
     setActiveCategory('Todos');
     setSelectedSongId(null);
@@ -642,105 +655,151 @@ export const Songbook: React.FC = () => {
   const header = <Header section={section} navigate={navigate} />;
   const retryCatalog = () => setLoadAttempt(attempt => attempt + 1);
   const waitingForSongs = isLoadingSongs && !songs.length;
+  const listsPlaceholder = listsFailed ? (
+    <div role="alert" className={isAddToPlaylistModalOpen ? 'modal-wait' : 'load-error'}>
+      <div>{t('playlists.loadError')}
+        <button className="p-3 underline" onClick={() => setListsAttempt(n => n + 1)}>{t('library.again')}</button>
+        {isAddToPlaylistModalOpen && <button className="p-3" onClick={() => setIsAddToPlaylistModalOpen(false)}>{t('common.cancel')}</button>}
+      </div>
+    </div>
+  ) : <div className={isAddToPlaylistModalOpen ? 'modal-wait' : 'load-error'} role="status">{t('common.loading')}</div>;
+  const openBook = (book: Book, count: number) => {
+    pendingBook.current = isLoadingSongs && !count ? book.id : null;
+    navigate('home');
+    setActiveSongbookId(book.id);
+    setIsPdfActive(!isLoadingSongs && !songsError && count === 0 && !!book.pdfUrl);
+  };
 
   const renderModals = () => (
     <>
       {isAddModalOpen && (
-        <React.Suspense fallback={<div className="modal-wait" role="status">{t('common.loading')}</div>}>
-          <AddSongModal
-            isOpen={isAddModalOpen}
-            onClose={() => {
-              setIsAddModalOpen(false);
-              setSongToEdit(null);
-            }}
-            onAdd={handleAddSong}
-            categories={categories}
-            songbooks={songbooks}
-            activeSongbookId={activeSongbookId || songbooks[0]?.id || ''}
-            artists={artists}
-            editData={songToEdit}
-          />
-        </React.Suspense>
+        <AddSongModal
+          isOpen={isAddModalOpen}
+          onClose={() => {
+            setIsAddModalOpen(false);
+            setSongToEdit(null);
+          }}
+          onAdd={handleAddSong}
+          categories={categories}
+          songbooks={songbooks}
+          activeSongbookId={activeSongbookId || songbooks[0]?.id || ''}
+          artists={artists}
+          editData={songToEdit}
+        />
       )}
 
       {isAddSongbookModalOpen && (
-        <React.Suspense fallback={<div className="modal-wait" role="status">{t('common.loading')}</div>}>
-          <AddSongbookModal
-            isOpen={isAddSongbookModalOpen}
-            onClose={() => {
-              setIsAddSongbookModalOpen(false);
-              setSongbookToEdit(null);
-            }}
-            onAdd={handleAddOrEditSongbook}
-            editData={songbookToEdit}
-          />
-        </React.Suspense>
+        <AddSongbookModal
+          isOpen={isAddSongbookModalOpen}
+          onClose={() => {
+            setIsAddSongbookModalOpen(false);
+            setSongbookToEdit(null);
+          }}
+          onAdd={handleAddOrEditSongbook}
+          editData={songbookToEdit}
+        />
       )}
 
-      <DeleteConfirmModal
-        isOpen={!!songToDelete}
-        onClose={() => setSongToDelete(null)}
-        onConfirm={() => {
-          if (songToDelete) {
-            handleDeleteSong(songToDelete.id);
-            setSongToDelete(null);
-          }
-        }}
-        songTitle={songToDelete?.title || ''}
-      />
-
-      <DeleteSongbookConfirmModal 
-        isOpen={!!songbookToDelete}
-        onClose={() => setSongbookToDelete(null)}
-        songbookName={songbookToDelete?.name || ''}
-        songCount={songbookToDelete?.songCount || 0}
-        onConfirm={async () => {
-          if (songbookToDelete) {
-            try {
-              const res = await fetch(`/api/songbooks/${songbookToDelete.id}`, { method: 'DELETE' });
-              if (res.ok) {
-                setSongbooks(prev => prev.filter(item => item.id !== songbookToDelete.id));
-                setSongs(prev => prev.filter(s => s.songbookId !== songbookToDelete.id));
-              }
-            } catch (error) {
-              console.error('Failed to delete songbook', error);
-            } finally {
-              setSongbookToDelete(null);
+      {songToDelete && (
+        <DeleteConfirmModal
+          isOpen={!!songToDelete}
+          onClose={() => setSongToDelete(null)}
+          onConfirm={() => {
+            if (songToDelete) {
+              handleDeleteSong(songToDelete.id);
+              setSongToDelete(null);
             }
-          }
-        }}
-      />
+          }}
+          songTitle={songToDelete?.title || ''}
+        />
+      )}
 
-      <ManageCategoriesModal
-        isOpen={isManageCategoriesModalOpen}
-        onClose={() => setIsManageCategoriesModalOpen(false)}
-        categories={categories}
-        onUpdateCategories={setCategories}
-        songs={songs}
-        onUpdateSongs={setSongs}
-      />
+      {songbookToDelete && (
+        <DeleteSongbookConfirmModal
+          isOpen={!!songbookToDelete}
+          onClose={() => setSongbookToDelete(null)}
+          songbookName={songbookToDelete?.name || ''}
+          songCount={songbookToDelete?.songCount || 0}
+          onConfirm={async () => {
+            if (songbookToDelete) {
+              try {
+                const res = await fetch(`/api/songbooks/${songbookToDelete.id}`, { method: 'DELETE' });
+                if (res.ok) {
+                  setSongbooks(prev => prev.filter(item => item.id !== songbookToDelete.id));
+                  setSongs(prev => prev.filter(s => s.songbookId !== songbookToDelete.id));
+                }
+              } catch (error) {
+                console.error('Failed to delete songbook', error);
+              } finally {
+                setSongbookToDelete(null);
+              }
+            }
+          }}
+        />
+      )}
 
-      <ManageArtistsModal
-        isOpen={isManageArtistsModalOpen}
-        onClose={() => setIsManageArtistsModalOpen(false)}
-        artists={artists}
-        onUpdateArtists={setArtists}
-        songs={songs}
-        onUpdateSongs={setSongs}
-      />
+      {isManageCategoriesModalOpen && (
+        <ManageCategoriesModal
+          isOpen={isManageCategoriesModalOpen}
+          onClose={() => setIsManageCategoriesModalOpen(false)}
+          categories={categories}
+          onUpdateCategories={setCategories}
+          songs={songs}
+          onUpdateSongs={setSongs}
+        />
+      )}
+
+      {isManageArtistsModalOpen && (
+        <ManageArtistsModal
+          isOpen={isManageArtistsModalOpen}
+          onClose={() => setIsManageArtistsModalOpen(false)}
+          artists={artists}
+          onUpdateArtists={setArtists}
+          songs={songs}
+          onUpdateSongs={setSongs}
+        />
+      )}
 
       {isAdmin && isManageUsersModalOpen && (
         <UserManagementModal onClose={() => setIsManageUsersModalOpen(false)} />
       )}
 
       {isAdminSettingsModalOpen && (
-        <React.Suspense fallback={<div className="modal-wait" role="status">{t('common.loading')}</div>}>
-          <AdminSettingsModal
-            isOpen={isAdminSettingsModalOpen}
-            onClose={() => setIsAdminSettingsModalOpen(false)}
-          />
-        </React.Suspense>
+        <AdminSettingsModal
+          isOpen={isAdminSettingsModalOpen}
+          onClose={() => setIsAdminSettingsModalOpen(false)}
+        />
       )}
+      {isAddToPlaylistModalOpen && (listsLoaded ? (
+        <AddToPlaylistModal
+          isOpen
+          onClose={() => setIsAddToPlaylistModalOpen(false)}
+          songId={songToAddToPlaylist}
+          playlists={playlists}
+          onCreate={async name => {
+            const response = await fetch('/api/playlists', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ name }),
+            });
+            if (!response.ok) return null;
+            const { playlist } = await response.json();
+            const id = String(playlist.id);
+            setPlaylists(old => [{ ...playlist, id, playlist_songs: [{ count: 0 }] }, ...old]);
+            return id;
+          }}
+          onAdd={async (playlistId, songId) => {
+            const response = await fetch(`/api/playlists/${playlistId}/songs`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ songId }),
+            });
+            if (!response.ok) return false;
+            setPlaylists(old => old.map(list => list.id === playlistId && list.playlist_songs?.length
+              ? { ...list, playlist_songs: [{ count: list.playlist_songs[0].count + 1 }] } : list));
+            return true;
+          }}
+          showToast={showToast}
+        />
+      ) : listsPlaceholder)}
     </>
   );
 
@@ -748,57 +807,31 @@ export const Songbook: React.FC = () => {
     return (
       <>
         {header}
-        <div className="flex-1 flex flex-col overflow-hidden">
-          <PlaylistsView 
-            recentSongIds={recentSongIds}
-            onSelectPlaylist={(id) => {
-              setSelectedPlaylistId(id);
-            }}
-            onSelectSong={(id) => {
-              const song = songs.find(s => s.id === id);
-              if (song) {
-                setActiveSongbookId(song.songbookId);
-                setSelectedSongId(id);
-                setIsListsActive(false);
-                setWasInLists(true);
-                setIsTunerActive(false);
-                setIsPdfActive(false);
-                incrementViewCount(id);
-              }
-            }}
-            selectedPlaylistId={selectedPlaylistId}
-            songs={songs}
-            artists={artists}
-            playlists={playlists}
-            setPlaylists={setPlaylists}
-          />
-        </div>
-        {renderModals()}
-        <AddToPlaylistModal 
-          isOpen={isAddToPlaylistModalOpen}
-          onClose={() => setIsAddToPlaylistModalOpen(false)}
-          songId={songToAddToPlaylist}
-          playlists={playlists}
-          onAdd={async (playlistId, songId) => {
-            try {
-              const res = await fetch(`/api/playlists/${playlistId}/songs`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ songId })
-              });
-              if (res.ok) {
-                setIsAddToPlaylistModalOpen(false);
-              } else {
-                const data = await res.json();
-                showToast(data.error || 'Erro ao adicionar música', 'error');
-              }
-            } catch (error) {
-              console.error('Failed to add song to playlist', error);
-              showToast('Erro ao adicionar música', 'error');
+        <PlaylistsView
+          listsStatus={listsLoaded ? null : listsPlaceholder}
+          recentSongIds={recentSongIds}
+          onSelectPlaylist={(id) => {
+            setSelectedPlaylistId(id);
+          }}
+          onSelectSong={(id) => {
+            const song = songs.find(s => s.id === id);
+            if (song) {
+              setActiveSongbookId(song.songbookId);
+              setSelectedSongId(id);
+              setIsListsActive(false);
+              setWasInLists(true);
+              setIsTunerActive(false);
+              setIsPdfActive(false);
+              incrementViewCount(id);
             }
           }}
-          showToast={showToast}
+          selectedPlaylistId={selectedPlaylistId}
+          songs={songs}
+          artists={artists}
+          playlists={playlists}
+          setPlaylists={setPlaylists}
         />
+        {renderModals()}
       </>
     );
   }
@@ -819,15 +852,13 @@ export const Songbook: React.FC = () => {
     return (
       <>
         {header}
-        <div className="flex-1 container mx-auto max-w-7xl p-4 md:p-6 overflow-y-auto">
-          <ProfileView 
-            onOpenUserManagement={() => setIsManageUsersModalOpen(true)}
-            onOpenCategoryManagement={() => setIsManageCategoriesModalOpen(true)}
-            onOpenArtistManagement={() => setIsManageArtistsModalOpen(true)}
-            onOpenAddSongbook={() => setIsAddSongbookModalOpen(true)}
-            onOpenAdminSettings={() => setIsAdminSettingsModalOpen(true)}
-          />
-        </div>
+        <ProfileView
+          onOpenUserManagement={() => setIsManageUsersModalOpen(true)}
+          onOpenCategoryManagement={() => setIsManageCategoriesModalOpen(true)}
+          onOpenArtistManagement={() => setIsManageArtistsModalOpen(true)}
+          onOpenAddSongbook={() => setIsAddSongbookModalOpen(true)}
+          onOpenAdminSettings={() => setIsAdminSettingsModalOpen(true)}
+        />
         {renderModals()}
       </>
     );
@@ -837,30 +868,11 @@ export const Songbook: React.FC = () => {
     return (
       <>
         {header}
-        <div className="flex-1 container mx-auto max-w-7xl p-4 md:p-6 overflow-y-auto pb-24">
-          <div className="bg-bg-elevated rounded-3xl border border-border-color shadow-sm overflow-hidden min-h-[600px] flex flex-col">
-            <div className="p-4 md:p-6 border-b border-border-color bg-bg-elevated/80 backdrop-blur-md flex items-center gap-4 sticky top-0 z-10">
-              <button 
-                className="p-2 bg-bg-secondary rounded-full text-text-secondary hover:text-text-primary transition-colors flex items-center gap-2"
-                onClick={() => setIsTunerActive(false)}
-                title={t("common.back")}
-              >
-                <ChevronLeft size={24} />
-                <span className="sr-only">{t('common.back')}</span>
-              </button>
-              <h2 className="font-bold text-xl text-text-primary">{t('songbook.tuner')}</h2>
-            </div>
-            <div className="flex-1 flex flex-col">
-              <Tuner />
-            </div>
-          </div>
-        </div>
+        <Tuner onBack={() => navigate('home')} />
         {renderModals()}
       </>
     );
   }
-
-
 
   if (!activeSongbookId && !selectedSongId && !isGlobalSearchActive) {
     return (
@@ -879,12 +891,7 @@ export const Songbook: React.FC = () => {
             setIsAddSongbookModalOpen(true);
           }}
           onDelete={(book, songCount) => setSongbookToDelete({ id: book.id, name: book.name, songCount })}
-          onOpen={(book, count) => {
-            pendingBook.current = isLoadingSongs && !count ? book.id : null;
-            setActiveSongbookId(book.id);
-            setActiveCategory('Todos');
-            setIsPdfActive(!isLoadingSongs && !songsError && count === 0 && !!book.pdfUrl);
-          }}
+          onOpen={openBook}
           onSearch={query => navigate('search', query)}
         />
         {renderModals()}
@@ -892,18 +899,33 @@ export const Songbook: React.FC = () => {
     );
   }
 
+  const searching = isGlobalSearchActive && !selectedSongId && !selectedArtistProfileId;
   return (
     <>
       {header}
-      <div className={`reader ${readingMode && selectedSong ? 'reading-mode' : ''}`}>
-        {/* Categories Sidebar (Desktop) / Header (Mobile) */}
+      <div className={searching ? 'search-home' : `reader ${isGlobalSearchActive ? 'with-search' : ''} ${readingMode && selectedSong ? 'reading-mode' : ''}`}>
+      {isGlobalSearchActive ? (
+        <SearchView query={searchQuery} onQuery={setSearchQuery} inputRef={searchInputRef}
+          results={results} selected={selectedSongId} compact={!searching}
+          onBack={() => { setSelectedSongId(null); setSelectedArtistProfileId(null); }}
+          openSong={id => {
+            setSelectedArtistProfileId(null);
+            setSelectedSongId(id);
+            incrementViewCount(id);
+          }}
+          openArtist={id => { setSelectedSongId(null); setSelectedArtistProfileId(id); }}
+          openBook={book => openBook(book, songs.filter(s => s.songbookId === book.id).length)}
+          toggleFavorite={toggleFavorite} onDelete={isAdmin ? setSongToDelete : undefined}
+          onCreate={isAdmin ? () => setIsAddModalOpen(true) : undefined}
+          loading={waitingForSongs} failed={songsError && !songs.length} retry={retryCatalog}
+        />
+      ) : (
+      <>
       <div className={`reader-side ${selectedSongId || selectedArtistProfileId || isPdfActive ? "collapsed-on-mobile" : ""}`}>
-        
+
         {/* Back to Songbooks & Title */}
         <div className="book-title">
-          {!isGlobalSearchActive ? (
-            <>
-              <button 
+              <button
                 onClick={() => {
                   setActiveSongbookId(null);
                   setSelectedSongId(null);
@@ -924,7 +946,7 @@ export const Songbook: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-1">
                   {activeSongbook?.pdfUrl && (
-                    <button 
+                    <button
                       onClick={() => {
                         pendingBook.current = null;
                         setIsPdfActive(!isPdfActive);
@@ -938,7 +960,7 @@ export const Songbook: React.FC = () => {
                     </button>
                   )}
                   {isAdmin && (
-                    <button 
+                    <button
                       onClick={() => {
                         setSongbookToEdit(activeSongbook || null);
                         setIsAddSongbookModalOpen(true);
@@ -951,26 +973,6 @@ export const Songbook: React.FC = () => {
                   )}
                 </div>
               </div>
-            </>
-          ) : (
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-bold text-2xl md:text-xl text-text-primary tracking-tight leading-tight">
-                {t('songbook.globalSearch')}
-              </h2>
-              <button 
-                onClick={() => {
-                  setIsGlobalSearchActive(false);
-                  setSelectedArtistProfileId(null);
-                  setSearchQuery('');
-                  setSelectedSongId(null);
-                }}
-                className="text-text-secondary hover:text-red-500 p-2 bg-bg-secondary rounded-full transition-colors"
-                title={t('songbook.closeSearch')}
-              >
-                <Plus size={20} className="rotate-45" />
-              </button>
-            </div>
-          )}
         </div>
 
         {!isGlobalSearchActive && !isTunerActive && (
@@ -980,21 +982,21 @@ export const Songbook: React.FC = () => {
               <div className="flex items-center gap-1">
                 {isAdmin && (
                   <div className="hidden md:flex items-center gap-1">
-                    <button 
+                    <button
                       onClick={() => setIsManageArtistsModalOpen(true)}
                       className="flex items-center gap-1.5 text-text-secondary hover:text-jumas-green p-1.5 hover:bg-bg-secondary rounded-lg transition-all group"
                       title={t('profile.manageArtists')}
                     >
                       <User size={16} />
                     </button>
-                    <button 
+                    <button
                       onClick={() => setIsManageCategoriesModalOpen(true)}
                       className="flex items-center gap-1.5 text-text-secondary hover:text-jumas-green p-1.5 hover:bg-bg-secondary rounded-lg transition-all group"
                       title={t('profile.manageCategories')}
                     >
                       <Settings size={16} />
                     </button>
-                    <button 
+                    <button
                       onClick={() => setIsManageUsersModalOpen(true)}
                       className="flex items-center gap-1.5 text-text-secondary hover:text-jumas-green p-1.5 hover:bg-bg-secondary rounded-lg transition-all group"
                       title={t('profile.manageUsers')}
@@ -1003,7 +1005,7 @@ export const Songbook: React.FC = () => {
                     </button>
                   </div>
                 )}
-                <button 
+                <button
                   onClick={() => {
                     setIsProfileActive(true);
                     setIsGlobalSearchActive(false);
@@ -1026,11 +1028,11 @@ export const Songbook: React.FC = () => {
                 return (
                   <button
                     key={`sidebar-cat-${cat}-${index}`}
-                    onClick={() => { 
-                      setActiveCategory(cat); 
-                      setSelectedSongId(null); 
+                    onClick={() => {
+                      setActiveCategory(cat);
+                      setSelectedSongId(null);
                       setSelectedArtistProfileId(null);
-                      setSearchQuery(''); 
+                      setSearchQuery('');
                     }}
                     aria-pressed={isActive}
                   >
@@ -1046,7 +1048,7 @@ export const Songbook: React.FC = () => {
             </div>
           </div>
         )}
-        
+
         {isAdmin && (
           <div className="pt-4 border-t border-border-color mt-auto">
             <button
@@ -1068,7 +1070,7 @@ export const Songbook: React.FC = () => {
               ref={searchInputRef}
               aria-label={t("common.search")}
               type="text"
-              placeholder={isGlobalSearchActive ? t('songbook.searchSongArtist') : t('songbook.searchSongNumber')}
+              placeholder={t('songbook.searchSongNumber')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full bg-bg-secondary border border-border-color text-text-primary rounded-2xl md:rounded-xl py-3 md:py-2.5 pl-4 pr-10 focus:outline-none focus:ring-2 focus:ring-jumas-green/50 focus:border-jumas-green transition-all text-sm md:text-base"
@@ -1079,89 +1081,6 @@ export const Songbook: React.FC = () => {
           </div>
         </div>
         <div className="overflow-y-auto flex-1 p-2 custom-scrollbar min-h-0">
-          <AnimatePresence mode="popLayout">
-            {isGlobalSearchActive && !searchQuery && topSongs.length > 0 && (
-              <div className="mb-8">
-                <h3 className="px-4 py-2 text-lg font-black text-text-primary tracking-tight">{t('songbook.topSongs')}</h3>
-                <motion.ul className="flex flex-col gap-1">
-                  {topSongs.map((song, index) => (
-                    <motion.li 
-                      key={`top-${song.id}-${index}`}
-                      initial={{ opacity: 0, x: -10 }}
-                      animate={{ opacity: 1, x: 0 }}
-                    >
-                      <button
-                        onClick={() => {
-                          setSelectedSongId(song.id);
-                          setIsPdfActive(false);
-                          setIsTunerActive(false);
-                          incrementViewCount(song.id);
-                        }}
-                        className="w-full text-left px-4 py-3 rounded-2xl hover:bg-bg-secondary transition-all flex items-center gap-4 group"
-                      >
-                        <span className="text-lg font-bold text-text-secondary w-6 text-center group-hover:text-jumas-green transition-colors">
-                          {index + 1}
-                        </span>
-                        <SongCover 
-                          song={song} 
-                          artist={artists.find(a => a.id === song.artistId)} 
-                          className="w-12 h-12 rounded-xl"
-                          iconSize={20}
-                        />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="block text-base font-bold text-text-primary truncate">{song.title}</span>
-                            <ShieldCheck size={14} className="text-blue-500 flex-shrink-0" />
-                          </div>
-                          <span className="block text-xs text-text-secondary truncate mt-0.5">
-                            {(song.artistIds && song.artistIds.length > 0) ? song.artistIds.map(id => artists.find(a => a.id === id)?.name).filter(Boolean).join(', ') : (artists.find(a => a.id === song.artistId)?.name || t('songbook.unknownArtist'))}
-                          </span>
-                        </div>
-                      </button>
-                    </motion.li>
-                  ))}
-                </motion.ul>
-              </div>
-            )}
-
-            {filteredArtists.length > 0 && (
-              <div className="mb-4">
-                <h3 className="px-4 py-2 text-xs font-bold text-text-secondary uppercase tracking-wider">{t('songbook.artists')}</h3>
-                <motion.ul className="flex flex-col gap-1.5">
-                  {filteredArtists.map((artist, index) => (
-                    <motion.li 
-                      key={`artist-${artist.id}-${index}`}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                    >
-                      <button
-                        onClick={() => {
-                          setSelectedArtistProfileId(artist.id);
-                          setSelectedSongId(null);
-                          setIsPdfActive(false);
-                          setIsTunerActive(false);
-                        }}
-                        className={`w-full text-left px-4 py-3 rounded-2xl md:rounded-xl transition-all duration-200 border flex items-center gap-3 ${
-                          selectedArtistProfileId === artist.id 
-                            ? 'bg-jumas-green/10 font-bold text-jumas-green border-jumas-green/20 shadow-sm' 
-                            : 'text-text-primary bg-bg-elevated md:bg-transparent hover:bg-bg-secondary border-transparent'
-                        }`}
-                      >
-                        {artist.photoUrl ? (
-                          <img src={artist.photoUrl} alt={artist.name} className="w-8 h-8 rounded-full object-cover border border-border-color" />
-                        ) : (
-                          <div className="w-8 h-8 rounded-full bg-bg-secondary border border-border-color flex items-center justify-center text-text-secondary">
-                            <User size={14} />
-                          </div>
-                        )}
-                        <span className="text-sm md:text-base leading-tight truncate font-medium">{artist.name}</span>
-                      </button>
-                    </motion.li>
-                  ))}
-                </motion.ul>
-              </div>
-            )}
-
             {waitingForSongs ? (
               <div role="status" className="p-3 text-text-secondary">
                 <span className="sr-only">{t('common.loading')}</span>
@@ -1169,64 +1088,20 @@ export const Songbook: React.FC = () => {
               </div>
             ) : songsError && !songs.length ? (
               <div className="load-error" role="alert">{t('library.error')} <button onClick={retryCatalog}>{t('library.again')}</button></div>
-            ) : (filteredSongs.length > 0 || filteredArtists.length > 0) ? (
-              <div className="mb-4">
-                {filteredArtists.length > 0 && (
-                  <h3 className="px-4 py-2 text-xs font-bold text-text-secondary uppercase tracking-wider">Músicas</h3>
-                )}
-                <ul className="index-rows">
-                  {filteredSongs.map(song => (
-                    <li key={song.id} className="relative group">
-                    <button
-                      onClick={() => {
-                        setSelectedSongId(song.id);
-                        setIsPdfActive(false);
-                        setIsTunerActive(false);
-                        incrementViewCount(song.id);
-                      }}
-                      className={`index-row ${isAdmin ? 'with-edit' : ''}`}
-                      aria-current={selectedSongId === song.id ? 'true' : undefined}
-                    >
-                      <span className="index-number">{song.number}</span>
-                      <div className="min-w-0">
-                        <span className="index-title">{song.title}</span>
-                        <span className="index-subtitle">
-                          {isGlobalSearchActive ? songbooks.find(book => book.id === song.songbookId)?.name : song.category}
-                        </span>
-                      </div>
-                    </button>
-                    <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleFavorite(song.id);
-                        }}
-                        className={`p-2 transition-colors ${song.isFavorite ? 'text-red-500' : 'text-text-secondary hover:text-red-500'}`}
-                        title={song.isFavorite ? t('songbook.removeFromFavorites') : t('songbook.addToFavorites')}
-                      >
-                        <Heart size={18} fill={song.isFavorite ? "currentColor" : "none"} />
-                      </button>
-                      {isAdmin && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSongToDelete({ id: song.id, title: song.title });
-                          }}
-                          className={`p-2 text-text-secondary hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-xl transition-colors opacity-100 md:opacity-0 md:group-hover:opacity-100 ${selectedSongId === song.id ? 'opacity-100' : ''}`}
-                          aria-label={t('songbook.deleteSong')}
-                        >
-                          <Trash2 size={18} />
-                        </button>
-                      )}
-                    </div>
-                    </li>
-                  ))}
-                </ul>
+            ) : filteredSongs.length ? (
+              <div className="mb-4" key={JSON.stringify([activeSongbookId, activeCategory, results.term])}>
+                <BookIndex songs={filteredSongs} selected={selectedSongId}
+                  open={id => {
+                    setSelectedSongId(id);
+                    setIsPdfActive(false);
+                    incrementViewCount(id);
+                  }}
+                  favorite={toggleFavorite}
+                  remove={isAdmin ? setSongToDelete : undefined}
+                />
               </div>
             ) : (
-              <motion.div 
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
+              <div
                 className="p-12 text-center text-text-secondary flex flex-col items-center"
               >
                 <div className="w-16 h-16 bg-bg-secondary rounded-full flex items-center justify-center mb-4">
@@ -1245,26 +1120,23 @@ export const Songbook: React.FC = () => {
                     {t('songbook.viewOriginalPdf')}
                   </button>
                 )}
-              </motion.div>
+              </div>
             )}
-          </AnimatePresence>
         </div>
       </div>
 
-      {/* Song Details */}
+      </>
+      )}
+      {!searching && (
       <div className={`score ${!selectedSongId && !isPdfActive && !selectedArtistProfileId ? 'collapsed-on-mobile' : ''}`}>
-        <AnimatePresence mode="wait">
           {isPdfActive && activeSongbook?.pdfUrl ? (
-            <motion.div
+            <div
               key="pdf-viewer"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
               className="flex flex-col h-full"
             >
               <div className="p-3 border-b border-border-color bg-bg-elevated/80 backdrop-blur-md flex items-center justify-between gap-3 sticky top-0 z-10">
                 <div className="flex items-center gap-3 md:gap-4 overflow-hidden flex-1">
-                  <button 
+                  <button
                     className="p-2 bg-bg-secondary rounded-full text-text-secondary hover:text-text-primary transition-colors flex items-center gap-2"
                     onClick={() => setIsPdfActive(false)}
                     title={t('common.back')}
@@ -1281,7 +1153,7 @@ export const Songbook: React.FC = () => {
                     <h2 className="font-bold text-lg md:text-2xl text-text-primary tracking-tight truncate">{activeSongbook.name}</h2>
                   </div>
                 </div>
-                <button 
+                <button
                   onClick={() => setIsPdfActive(false)}
                   className="hidden sm:block px-4 py-2 bg-bg-secondary text-text-primary hover:bg-jumas-green hover:text-white rounded-xl transition-all font-bold text-sm"
                 >
@@ -1291,19 +1163,15 @@ export const Songbook: React.FC = () => {
               <div className="flex-1 bg-bg-secondary/20 relative min-h-0">
                 <PdfViewer base64Url={activeSongbook.pdfUrl} />
               </div>
-            </motion.div>
+            </div>
           ) : selectedSong ? (
-            <motion.div 
+            <div
               key={selectedSong.id}
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 1.02 }}
-              transition={{ duration: 0.2 }}
               className="flex flex-col h-full relative"
             >
               <div className="score-head">
                 <div className="flex items-center gap-3 md:gap-4 overflow-hidden w-full md:flex-1">
-                  <button 
+                  <button
                     className="p-2 bg-bg-secondary rounded-full text-text-secondary hover:text-text-primary transition-colors flex items-center gap-2 flex-shrink-0"
                     onClick={() => {
                       setSelectedSongId(null);
@@ -1335,20 +1203,15 @@ export const Songbook: React.FC = () => {
                 </div>
                 <div className="score-controls hide-scrollbar">
                   <div className="flex items-center bg-bg-secondary rounded-xl p-1 mr-1">
-                    <button 
+                    <button
                       onClick={() => setShowAutoScrollPanel(!showAutoScrollPanel)}
                       className={`p-1.5 rounded-lg transition-all flex items-center justify-center ${showAutoScrollPanel ? 'bg-jumas-green text-white shadow-md' : 'text-text-secondary hover:text-jumas-green hover:bg-bg-primary'}`}
                       title={showAutoScrollPanel ? t('songbook.hideScrollControls') : t('songbook.showScrollControls')}
                     >
-                      <motion.div
-                         animate={{ rotate: showAutoScrollPanel ? 180 : 0 }}
-                         transition={{ duration: 0.3 }}
-                      >
-                        <MousePointer2 size={18} />
-                      </motion.div>
+                      <MousePointer2 size={18} className={showAutoScrollPanel ? 'rotate-180' : ''} />
                     </button>
                     <div className="w-px h-4 bg-border-color mx-1" />
-                    <button 
+                    <button
                       onClick={() => setFontSize(prev => Math.max(6, prev - 2))}
                       className="p-1.5 text-text-secondary hover:text-jumas-green hover:bg-bg-primary rounded-lg transition-all flex items-center justify-center"
                       title={t('songbook.decreaseFont')}
@@ -1357,7 +1220,7 @@ export const Songbook: React.FC = () => {
                       <Type size={14} className="ml-0.5" />
                     </button>
                     <div className="w-px h-4 bg-border-color mx-1" />
-                    <button 
+                    <button
                       onClick={() => setFontSize(prev => Math.min(32, prev + 2))}
                       className="p-1.5 text-text-secondary hover:text-jumas-green hover:bg-bg-primary rounded-lg transition-all flex items-center justify-center"
                       title={t('songbook.increaseFont')}
@@ -1384,7 +1247,7 @@ export const Songbook: React.FC = () => {
                     <Heart size={20} fill={selectedSong.isFavorite ? "currentColor" : "none"} />
                   </button>
                   <div className="flex items-center bg-bg-secondary rounded-xl p-1 mr-1 md:mr-2">
-                    <button 
+                    <button
                       onClick={handlePrevSong}
                       className="p-1.5 md:p-2 text-text-secondary hover:text-jumas-green hover:bg-bg-primary rounded-lg transition-all"
                       title={t('songbook.previous')}
@@ -1392,7 +1255,7 @@ export const Songbook: React.FC = () => {
                       <ChevronLeft size={20} />
                     </button>
                     <div className="w-px h-4 bg-border-color mx-1" />
-                    <button 
+                    <button
                       onClick={handleNextSong}
                       className="p-1.5 md:p-2 text-text-secondary hover:text-jumas-green hover:bg-bg-primary rounded-lg transition-all"
                       title={t('songbook.next')}
@@ -1423,13 +1286,13 @@ export const Songbook: React.FC = () => {
                   )}
                 </div>
               </div>
-              <div 
+              <div
                 ref={scrollContainerRef}
                 className="score-body custom-scrollbar"
               >
                 <div className="max-w-4xl mx-auto">
                   {selectedArtist && (
-                    <button 
+                    <button
                       onClick={() => {
                         setSelectedArtistProfileId(selectedArtist.id);
                         setSelectedSongId(null);
@@ -1454,7 +1317,7 @@ export const Songbook: React.FC = () => {
                       </div>
                     </button>
                   )}
-                  
+
                   {(recordings.length > 0 || documents.length > 0) && (
                     <div className="score-links">
                       {recordings.map(url => (
@@ -1478,8 +1341,8 @@ export const Songbook: React.FC = () => {
                     <button
                       onClick={() => setSongTab('principal')}
                       className={`px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap ${
-                        songTab === 'principal' 
-                          ? 'bg-jumas-green text-white shadow-lg shadow-jumas-green/20' 
+                        songTab === 'principal'
+                          ? 'bg-jumas-green text-white shadow-lg shadow-jumas-green/20'
                           : 'text-text-secondary hover:text-text-primary hover:bg-bg-secondary'
                       }`}
                     >
@@ -1489,8 +1352,8 @@ export const Songbook: React.FC = () => {
                       <button
                         onClick={() => setSongTab('simplified')}
                         className={`px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap ${
-                          songTab === 'simplified' 
-                            ? 'bg-jumas-green text-white shadow-lg shadow-jumas-green/20' 
+                          songTab === 'simplified'
+                            ? 'bg-jumas-green text-white shadow-lg shadow-jumas-green/20'
                             : 'text-text-secondary hover:text-text-primary hover:bg-bg-secondary'
                         }`}
                       >
@@ -1501,8 +1364,8 @@ export const Songbook: React.FC = () => {
                       <button
                         onClick={() => setSongTab('lyrics')}
                         className={`px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap ${
-                          songTab === 'lyrics' 
-                            ? 'bg-jumas-green text-white shadow-lg shadow-jumas-green/20' 
+                          songTab === 'lyrics'
+                            ? 'bg-jumas-green text-white shadow-lg shadow-jumas-green/20'
                             : 'text-text-secondary hover:text-text-primary hover:bg-bg-secondary'
                         }`}
                       >
@@ -1512,41 +1375,34 @@ export const Songbook: React.FC = () => {
                   </div>
                   )}
 
-                  <ChordDiagrams 
-                    chords={extractChords(chordContent || '')}
-                    customChords={extractCustomChords(chordContent || '')}
+                  {chords.length > 0 && (
+                    <ChordDiagrams chords={chords} customChords={customChords}
+                      highlightedChord={activeChord} onDismiss={() => setActiveChord(null)} />
+                  )}
 
-                    highlightedChord={activeChord}
-                    onDismiss={() => setActiveChord(null)}
-                  />
-
-                  <pre 
+                  <pre
                     className="font-mono text-text-primary whitespace-pre leading-relaxed overflow-x-auto pb-4 custom-scrollbar"
                     style={{ fontSize: `${fontSize}px` }}
                   >
                     {renderSongContent(
-                      songTab === 'principal' ? selectedSong.content : 
-                      songTab === 'simplified' ? selectedSong.content_simplified : 
-                      selectedSong.content_lyrics || selectedSong.content, 
-                      songTab === 'lyrics', 
+                      songTab === 'principal' ? selectedSong.content :
+                      songTab === 'simplified' ? selectedSong.content_simplified :
+                      selectedSong.content_lyrics || selectedSong.content,
+                      songTab === 'lyrics',
                       (chord) => setActiveChord(chord)
                     )}
                   </pre>
                 </div>
               </div>
-            </motion.div>
+            </div>
           ) : selectedArtistProfile ? (
-            <motion.div 
+            <div
               key={`profile-${selectedArtistProfile.id}`}
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 1.02 }}
-              transition={{ duration: 0.2 }}
               className="flex flex-col h-full"
             >
               <div className="p-4 md:p-6 border-b border-border-color bg-bg-elevated/80 backdrop-blur-md flex items-center justify-between gap-4 sticky top-0 z-10">
                 <div className="flex items-center gap-3 md:gap-4 overflow-hidden flex-1">
-                  <button 
+                  <button
                     className="p-2 bg-bg-secondary rounded-full text-text-secondary hover:text-text-primary transition-colors flex items-center gap-2"
                     onClick={() => setSelectedArtistProfileId(null)}
                     title={t('songbook.back')}
@@ -1580,16 +1436,16 @@ export const Songbook: React.FC = () => {
                       <p className="text-sm md:text-base text-text-secondary leading-relaxed max-w-lg">{selectedArtistProfile.biography}</p>
                     )}
                   </div>
-                  
+
                   <div className="mt-12">
                     <h3 className="text-lg font-bold text-text-primary mb-4 flex items-center gap-2">
                       <Music size={20} className="text-jumas-green" />
                       {t('songbook.songsBy', { name: selectedArtistProfile.name })}
                     </h3>
                     <div className="bg-bg-elevated rounded-3xl border border-border-color overflow-hidden shadow-sm">
-                      {songs.filter(s => s.artistId?.toString() === selectedArtistProfile.id.toString()).length > 0 ? (
+                      {artistSongs.length > 0 ? (
                         <ul className="divide-y divide-border-color">
-                          {songs.filter(s => s.artistId?.toString() === selectedArtistProfile.id.toString()).map((song, index) => (
+                          {artistSongs.map((song, index) => (
                             <li key={`${song.id}-${index}`}>
                               <button
                                 onClick={() => {
@@ -1599,15 +1455,15 @@ export const Songbook: React.FC = () => {
                                 }}
                                 className="w-full text-left px-6 py-4 hover:bg-bg-secondary transition-colors flex items-center justify-between group gap-4"
                               >
-                                <SongCover 
-                                  song={song} 
-                                  artist={selectedArtistProfile} 
+                                <SongCover
+                                  song={song}
+                                  artist={selectedArtistProfile}
                                   className="w-10 h-10 rounded-lg flex-shrink-0"
                                   iconSize={20}
                                 />
                                 <div className="flex-1 min-w-0">
                                   <span className="font-medium text-text-primary block truncate">{song.title}</span>
-                                  <span className="text-xs text-text-secondary mt-1 block truncate">{songbooks.find(sb => sb.id === song.songbookId)?.name}</span>
+                                  <span className="text-xs text-text-secondary mt-1 block truncate">{results.byBook.get(song.songbookId)?.name}</span>
                                 </div>
                                 <ChevronRight size={18} className="text-text-secondary opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
                               </button>
@@ -1623,12 +1479,10 @@ export const Songbook: React.FC = () => {
                   </div>
                 </div>
               </div>
-            </motion.div>
+            </div>
           ) : !selectedSongId ? (
-            <motion.div 
+            <div
               key="empty"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
               className="score-empty"
             >
               <div className="flex flex-col items-center max-w-sm">
@@ -1638,41 +1492,25 @@ export const Songbook: React.FC = () => {
                 <h3 className="text-xl font-bold text-text-primary mb-2">{t('songbook.selectSong')}</h3>
                 <p className="text-sm text-text-secondary">{t('songbook.selectSongDesc')}</p>
               </div>
-            </motion.div>
+            </div>
           ) : null}
-        </AnimatePresence>
       </div>
+      )}
 
       {renderModals()}
       </div>
 
       {/* Auto-scroll controls - Now optional via showAutoScrollPanel */}
-      <AnimatePresence>
         {selectedSong && !isPdfActive && showAutoScrollPanel && (
-            <motion.div 
-              initial={{ y: 100, x: '-50%', opacity: 0 }}
-              animate={{ 
-                y: 0, 
-                x: '-50%', 
-                opacity: 1,
-                boxShadow: isAutoScrolling 
-                  ? ['0 10px 40px -10px rgba(74, 222, 128, 0.2)', '0 10px 40px -10px rgba(74, 222, 128, 0.5)', '0 10px 40px -10px rgba(74, 222, 128, 0.2)']
-                  : '0 10px 40px -10px rgba(0, 0, 0, 0.3)'
-              }}
-              transition={{ 
-                opacity: { duration: 0.3 },
-                y: { type: 'spring', damping: 20, stiffness: 100 },
-                boxShadow: { repeat: Infinity, duration: 2 }
-              }}
-              exit={{ y: 100, x: '-50%', opacity: 0 }}
-              className={`fixed bottom-24 md:bottom-10 left-1/2 bg-bg-elevated/95 backdrop-blur-xl border-2 shadow-2xl rounded-full px-5 py-2.5 flex items-center gap-4 z-[100] transition-colors duration-500 ${isAutoScrolling ? 'border-jumas-green/50' : 'border-border-color'}`}
+            <div
+              className={`fixed bottom-24 md:bottom-10 left-1/2 -translate-x-1/2 bg-bg-elevated/95 border-2 shadow-2xl rounded-full px-5 py-2.5 flex items-center gap-4 z-[100] transition-colors duration-500 ${isAutoScrolling ? 'border-jumas-green/50' : 'border-border-color'}`}
             >
             <div className="flex items-center gap-3 pr-4 border-r border-border-color">
               <div className="flex flex-col items-start hidden sm:flex">
                 <span className="text-[10px] font-bold text-jumas-green uppercase tracking-widest leading-none mb-1">{t('songbook.autoScroll')}</span>
                 <span className="text-[9px] text-text-secondary font-medium uppercase leading-none">{isAutoScrolling ? t('songbook.scrollActive') : t('songbook.scrollPaused')}</span>
               </div>
-              <button 
+              <button
                 onClick={() => setIsAutoScrolling(!isAutoScrolling)}
                 className={`p-3 rounded-full ${isAutoScrolling ? 'bg-jumas-green text-white shadow-lg shadow-jumas-green/20' : 'bg-bg-secondary text-text-primary'} hover:scale-110 active:scale-95 transition-all`}
                 title={isAutoScrolling ? t('songbook.stopScroll') : t('songbook.startScroll')}
@@ -1685,22 +1523,22 @@ export const Songbook: React.FC = () => {
                 <span className="text-[10px] font-bold text-text-secondary uppercase tracking-widest leading-none mb-1">{t('songbook.speed')}</span>
                 <span className="text-[9px] text-text-secondary font-medium uppercase leading-none">{scrollSpeed}%</span>
               </div>
-              <button 
+              <button
                 onClick={() => setScrollSpeed(Math.max(1, scrollSpeed - 10))}
                 className="p-1.5 text-text-secondary hover:text-jumas-green transition-colors"
                 title={t('songbook.decreaseSpeed')}
               >
                 <Rewind size={18} />
               </button>
-              <input 
-                type="range" 
-                min="1" 
-                max="100" 
+              <input
+                type="range"
+                min="1"
+                max="100"
                 value={scrollSpeed}
                 onChange={(e) => setScrollSpeed(Number(e.target.value))}
                 className="w-24 md:w-32 h-1.5 bg-bg-secondary rounded-lg appearance-none cursor-pointer accent-jumas-green"
               />
-              <button 
+              <button
                 onClick={() => setScrollSpeed(Math.min(100, scrollSpeed + 10))}
                 className="p-1.5 text-text-secondary hover:text-jumas-green transition-colors"
                 title={t('songbook.increaseSpeed')}
@@ -1708,11 +1546,10 @@ export const Songbook: React.FC = () => {
                 <FastForward size={18} />
               </button>
             </div>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
-      
-      <Toast 
+
+      <Toast
         message={toast.message}
         type={toast.type}
         isVisible={toast.isVisible}

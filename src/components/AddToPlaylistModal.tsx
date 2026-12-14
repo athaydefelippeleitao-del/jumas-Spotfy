@@ -1,85 +1,172 @@
-import React from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { X, Plus, ListMusic } from 'lucide-react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { ListMusic, Plus, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import './playlists.css';
 
 interface AddToPlaylistModalProps {
   isOpen: boolean;
   onClose: () => void;
   songId: string | null;
-  playlists: any[];
-  onAdd: (playlistId: string, songId: string) => void;
+  playlists: { id: string; name: string }[];
+  onAdd: (playlistId: string, songId: string) => void | boolean | Promise<void | boolean>;
+  onCreate?: (name: string) => Promise<string | null>;
   showToast?: (message: string, type?: any) => void;
 }
 
-export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({ isOpen, onClose, songId, playlists, onAdd, showToast }) => {
-  if (!songId) return null;
+interface PlaylistDialogProps {
+  title: string;
+  busy: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+}
 
-  const handleAdd = (playlistId: string, songId: string) => {
-    onAdd(playlistId, songId);
-    if (showToast) {
-      const playlist = playlists.find(p => p.id === playlistId);
-      showToast(`Adicionado à lista: ${playlist?.name || 'Lista'}`);
-    }
-    onClose();
-  };
+export function PlaylistDialog({ title, busy, onClose, children }: PlaylistDialogProps) {
+  const { t } = useTranslation();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
+  }, []);
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-          />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="relative w-full max-w-md bg-bg-elevated rounded-3xl p-6 shadow-2xl border border-border-color overflow-hidden"
-          >
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-xl font-bold text-text-primary">Adicionar à lista</h2>
-              <button onClick={onClose} className="text-text-secondary hover:text-text-primary transition-colors">
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className="flex flex-col gap-2 max-h-[60vh] overflow-y-auto custom-scrollbar pr-2">
-              {playlists.length === 0 ? (
-                <div className="text-center py-8 text-text-secondary">
-                  <ListMusic size={48} className="mx-auto mb-4 opacity-20" />
-                  <p>Você ainda não criou nenhuma lista.</p>
-                </div>
-              ) : (
-                playlists.map((playlist, index) => (
-                  <button
-                    key={`${playlist.id}-${index}`}
-                    onClick={() => handleAdd(playlist.id, songId)}
-                    className="w-full flex items-center gap-4 p-4 bg-bg-secondary/50 hover:bg-jumas-green/10 rounded-2xl border border-border-color hover:border-jumas-green/30 transition-all group text-left"
-                  >
-                    <div className="w-10 h-10 bg-bg-secondary rounded-xl flex items-center justify-center text-text-secondary group-hover:text-jumas-green transition-colors">
-                      <ListMusic size={20} />
-                    </div>
-                    <div className="flex-1">
-                      <h3 className="font-bold text-text-primary group-hover:text-jumas-green transition-colors">{playlist.name}</h3>
-                    </div>
-                    <Plus size={20} className="text-text-secondary opacity-0 group-hover:opacity-100 transition-all" />
-                  </button>
-                ))
-              )}
-            </div>
-
-            <div className="mt-6 pt-6 border-t border-border-color">
-              <p className="text-xs text-text-secondary text-center">
-                Selecione uma lista para adicionar a música.
-              </p>
-            </div>
-          </motion.div>
+    <dialog
+      ref={dialog}
+      className="playlist-dialog custom-scrollbar"
+      aria-labelledby={titleId}
+      aria-busy={busy}
+      onCancel={event => {
+        event.preventDefault();
+        if (!busy) onClose();
+      }}
+      onClick={event => {
+        if (event.target === event.currentTarget && !busy) onClose();
+      }}
+    >
+      <div className="playlist-dialog-body">
+        <div className="playlist-dialog-header">
+          <h2 id={titleId}>{title}</h2>
+          <button type="button" aria-label={t('users.close')} className="playlist-icon-btn" disabled={busy} onClick={onClose}>
+            <X size={20} />
+          </button>
         </div>
-      )}
-    </AnimatePresence>
+        {children}
+      </div>
+    </dialog>
   );
-};
+}
+
+interface PlaylistNameFormProps {
+  busy: boolean;
+  onSubmit: (name: string) => void;
+}
+
+export function PlaylistNameForm({ busy, onSubmit }: PlaylistNameFormProps) {
+  const { t } = useTranslation();
+  const [name, setName] = useState('');
+
+  return (
+    <form className="playlist-form" onSubmit={event => {
+      event.preventDefault();
+      if (name.trim() && !busy) onSubmit(name.trim());
+    }}>
+      <label>
+        {t('playlists.playlistName')}
+        <input
+          name="name"
+          autoFocus
+          required
+          disabled={busy}
+          value={name}
+          onChange={event => setName(event.target.value)}
+          placeholder={t('playlists.placeholderPlaylistName')}
+        />
+      </label>
+      <button className="jumas-primary" type="submit" disabled={busy || !name.trim()}>
+        {busy ? t('common.wait') : t('playlists.createPlaylist')}
+      </button>
+    </form>
+  );
+}
+
+export function AddToPlaylistModal(props: AddToPlaylistModalProps) {
+  if (!props.isOpen || !props.songId) return null;
+  return <PlaylistPicker {...props} />;
+}
+
+function PlaylistPicker({ onClose, songId, playlists, onAdd, onCreate, showToast }: AddToPlaylistModalProps) {
+  const { t } = useTranslation();
+  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function add(name: string, existingId?: string) {
+    if (!songId || busy) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const id = existingId ?? await onCreate?.(name);
+      if (!id) {
+        setFailed(true);
+        return;
+      }
+      // A created playlist is already saved even if adding its first song fails.
+      setCreating(false);
+      if (await onAdd(id, songId) === false) {
+        setFailed(true);
+        return;
+      }
+      showToast?.(t('playlists.added', { name }));
+      onClose();
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <PlaylistDialog title={t('playlists.addToList')} busy={busy} onClose={onClose}>
+      {failed && <p role="alert">{t('common.saveError')}</p>}
+      {creating ? (
+        <>
+          <PlaylistNameForm busy={busy} onSubmit={name => add(name)} />
+          <button type="button" className="playlist-text-btn" disabled={busy} onClick={() => {
+            setCreating(false);
+            setFailed(false);
+          }}>
+            {t('common.back')}
+          </button>
+        </>
+      ) : (
+        <>
+          {onCreate && (
+            <button type="button" className="playlist-text-btn" disabled={busy} onClick={() => {
+              setCreating(true);
+              setFailed(false);
+            }}>
+              <Plus size={18} />{t('playlists.newPlaylist')}
+            </button>
+          )}
+          {playlists.length === 0 ? (
+            <p className="playlist-message">{t('playlists.emptyLists')}</p>
+          ) : (
+            <ul className="playlist-picker">
+              {playlists.map(playlist => (
+                <li key={playlist.id}>
+                  <button type="button" disabled={busy} onClick={() => add(playlist.name, playlist.id)}>
+                    <ListMusic size={20} />
+                    <span>{playlist.name}</span>
+                    <Plus size={18} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </PlaylistDialog>
+  );
+}

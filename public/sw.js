@@ -102,7 +102,12 @@ async function storeAppShell(response) {
     const resources = localAssets(await asset.text(), /url\(\s*["']?([^"')\s]+)["']?\s*\)/gi, asset.url);
     await Promise.allSettled(resources.map(resource => ensureAsset(cache, resource)));
   }));
-  await Promise.allSettled(STATIC_ASSETS.map(path => ensureAsset(cache, path, changed)));
+  await Promise.allSettled(STATIC_ASSETS.map(path => ensureAsset(cache, path, changed && !!previous)));
+  // Estes módulos ficam disponíveis para a primeira abertura sem rede.
+  // O conteúdo de contas e listas pessoais nunca faz parte deste pacote.
+  const extras = html.match(/<meta name="jumas-offline" content="([^"]+)"/)?.[1] || '';
+  const offline = extras.split(' ').filter(path => BUILD_ASSET.test(path) && !path.includes('..'));
+  await Promise.allSettled(offline.map(path => ensureAsset(cache, path)));
   if (changed) await cache.put('/index.html', response);
 }
 

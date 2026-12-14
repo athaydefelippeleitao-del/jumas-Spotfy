@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React from 'react';
+import { setDark, useTheme } from '../hooks/useTheme';
 import { BookOpen, Home, ListMusic, LogOut, Moon, Search, Sun, User, AudioLines } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTranslation } from 'react-i18next';
@@ -21,14 +22,7 @@ interface HeaderProps {
 export function Header({ section, navigate }: HeaderProps) {
   const { t, i18n } = useTranslation();
   const { user, logout } = useAuth();
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
-
-  const toggleTheme = () => {
-    const next = !dark;
-    document.documentElement.classList.toggle('dark', next);
-    setDark(next);
-    try { localStorage.setItem('jumas-theme', next ? 'dark' : 'light'); } catch { /* modo privado */ }
-  };
+  const dark = useTheme();
 
   return (
     <header className="site-header">
@@ -53,7 +47,7 @@ export function Header({ section, navigate }: HeaderProps) {
                 onClick={() => i18n.changeLanguage(language)}>{language.toUpperCase()}</button>
             ))}
           </div>
-          <button type="button" className="icon-button" onClick={toggleTheme}
+          <button type="button" className="icon-button" onClick={() => setDark(!dark)}
             aria-label={t(dark ? 'library.light' : 'library.dark')}>
             {dark ? <Sun size={19} /> : <Moon size={19} />}
           </button>

@@ -2,6 +2,7 @@
 @import "tailwindcss";
 @import "./library.css";
 @import "./access.css";
+@import "./sections.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

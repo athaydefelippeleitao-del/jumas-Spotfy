@@ -1,0 +1,267 @@
+.tuner-back,
+.tuner-reference,
+.tuner-reference span,
+.tuner-value,
+.tuner-advice,
+.tuner-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.tuner-back {
+  min-height: 40px;
+  padding-inline: 14px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  color: var(--navy);
+  font-weight: 600;
+  font-size: 14px;
+  border-radius: 12px;
+}
+.tuner-instrument {
+  max-width: 980px;
+  margin: clamp(20px, 4vh, 42px) auto 0;
+  border: 1px solid var(--border-color);
+  border-radius: 24px;
+  background: var(--bg-elevated);
+  box-shadow: 0 10px 34px #152b410a;
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  color: var(--navy);
+}
+
+/* Analog scale. Every tick pivots around the bottom center of the dial. */
+.tuner-display {
+  --brass: #f2cf91;
+  --reading: var(--brass);
+  position: relative;
+  margin: 8px;
+  padding: clamp(24px, 3.2vw, 40px) clamp(16px, 3vw, 36px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at 50% 58%, #254b61, #163752 66%, #122c44);
+  color: #fff9ec;
+  border-radius: 18px;
+}
+.tuner-display[data-tuned=true] { --reading: #91edc2; }
+.tuner-display::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 12px;
+  border: 1px solid #f9d39550;
+  pointer-events: none;
+}
+.tuner-reference {
+  width: 100%;
+  justify-content: space-between;
+  color: #f7e1ba;
+  font-size: 13px;
+  font-weight: 550;
+}
+.tuner-reference span:last-child {
+  font-variant-numeric: tabular-nums;
+  font-weight: 450;
+  white-space: nowrap;
+  color: #dee8ec;
+}
+.tuner-dial {
+  width: min(100%, 385px);
+  aspect-ratio: 2 / 1;
+  margin-top: 26px;
+  position: relative;
+  container-type: inline-size;
+}
+.tuner-scale { position: absolute; inset: 0; }
+.tuner-scale > span,
+.tuner-needle {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  height: 100%;
+  transform-origin: center bottom;
+}
+.tuner-scale > span::after {
+  content: "";
+  position: absolute;
+  top: 16%;
+  width: 1px;
+  height: 5%;
+  background: #b4c6d5;
+}
+.tuner-scale > span:nth-child(5n + 1)::after {
+  width: 2px;
+  height: 10%;
+  margin-left: -1px;
+  background: #e7edf2;
+}
+.tuner-scale > span:nth-child(n + 18):nth-child(-n + 24)::after {
+  background: var(--brass);
+  width: 2px;
+}
+.tuner-scale b {
+  position: absolute;
+  top: 0;
+  left: -19px;
+  width: 38px;
+  line-height: 16px;
+  text-align: center;
+  font-size: clamp(11px, 3.7cqw, 14px);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: #edf1f6;
+}
+.tuner-scale span:nth-child(21) b { color: var(--brass); font-weight: 700; }
+.tuner-needle {
+  width: 10px;
+  margin-left: -5px;
+  background: var(--reading);
+  clip-path: polygon(50% 14%, 100% 38%, 50% 42%, 0 38%);
+  transition: transform .1s linear;
+}
+.tuner-note {
+  position: absolute;
+  inset: 44% 0 0;
+  display: grid;
+  place-items: center;
+  font: 600 clamp(44px, 20cqw, 80px)/1 var(--book-font);
+  letter-spacing: -.045em;
+}
+.tuner-note svg { width: 15cqw; height: 15cqw; color: var(--brass); }
+.tuner-note sub,
+.tuner-strings sub { font-size: .48em; bottom: 0; margin-left: .06em; }
+.tuner-note sub { color: var(--reading); }
+.tuner-value {
+  min-height: 22px;
+  color: #dae5ee;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.tuner-value span + span { border-left: 1px solid #ffffff54; padding-left: 10px; }
+.tuner-advice {
+  min-height: 42px;
+  margin-top: 14px;
+  padding-top: 14px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--reading);
+  border-top: 1px solid #e8c8903d;
+  width: 100%;
+}
+
+/* The buttons keep the conventional order from the sixth to the first string. */
+.tuner-settings {
+  padding: clamp(26px, 3.5vw, 44px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 24px;
+  min-width: 0;
+}
+.tuner-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-radius: 12px;
+  background: var(--tint);
+  padding: 4px;
+}
+.tuner-modes button {
+  padding: 9px 5px;
+  min-height: 40px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 9px;
+}
+.tuner-modes button[aria-pressed=true] {
+  background: var(--bg-elevated);
+  box-shadow: 0 2px 6px #162e4514;
+}
+.tuner-strings,
+.tuner-notes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.tuner-notes { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.tuner-strings button,
+.tuner-notes span {
+  min-height: 96px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-color);
+  border-radius: 13px;
+  background: var(--bg-primary);
+}
+.tuner-strings button { padding-top: 7px; }
+.tuner-strings button:hover { border-color: var(--gold); }
+.tuner-strings button[aria-pressed=true],
+.tuner-strings button[data-detected=true],
+.tuner-notes span[data-active=true] {
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 10%, var(--bg-elevated));
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+.tuner-strings strong { font: 600 32px/1.12 var(--book-font); }
+.tuner-strings button > span:first-child {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 650;
+}
+.tuner-strings button > span:last-child { font-size: 13px; color: var(--text-secondary); }
+.tuner-notes span { font: 600 20px var(--book-font); }
+.tuner-mic.jumas-primary { width: 100%; min-height: 48px; justify-content: center; }
+.tuner-mic[data-listening=true] { background: #963d36; color: white; }
+.tuner-error {
+  margin-top: -8px;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.tuner-error svg { flex-shrink: 0; color: var(--gold); }
+
+@media (max-width: 760px) {
+  .tuner-instrument { grid-template-columns: 1fr; max-width: 480px; margin-top: 16px; }
+  .tuner-display { padding: 18px 22px; }
+  .tuner-reference { font-size: 12px; }
+  .tuner-dial { max-width: clamp(210px, 29svh, 258px); margin-top: 12px; }
+  .tuner-advice { min-height: 30px; margin-top: 8px; padding-top: 9px; font-size: 14px; }
+  .tuner-settings { gap: 11px; padding: 4px 16px 12px; }
+  .tuner-modes button { min-height: 38px; font-size: 13px; }
+  .tuner-strings, .tuner-notes { gap: 7px; }
+  .tuner-strings button, .tuner-notes span { min-height: 65px; }
+  .tuner-strings strong { font-size: 25px; }
+  .tuner-strings button > span:first-child { top: 5px; left: 7px; font-size: 11px; }
+  .tuner-notes span { font-size: 17px; }
+}
+@media (max-width: 760px) and (max-height: 795px) {
+  .tuner-mic { order: -2; }
+  .tuner-error { order: -1; }
+}
+@media (max-width: 365px) {
+  .tuner-display { padding-inline: 16px; }
+  .tuner-reference { font-size: 11px; }
+  .tuner-reference span { gap: 4px; }
+  .tuner-modes button { font-size: 12px; }
+  .tuner-back { padding-inline: 10px; font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tuner-needle { transition: none; }
+}
+
+@media (max-width: 760px) and (max-height: 620px) {
+  .jumas-page:has(.tuner-instrument) { padding-top: 8px; }
+  .jumas-page:has(.tuner-instrument) .jumas-heading { margin-bottom: 10px; padding-block: 8px; gap: 4px; }
+  .tuner-instrument { margin-top: 0; }
+  .tuner-dial { max-width: 184px; }
+  .tuner-advice { margin-top: 4px; padding-top: 5px; }
+}
