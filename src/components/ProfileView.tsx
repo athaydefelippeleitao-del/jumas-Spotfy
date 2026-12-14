@@ -6,6 +6,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
 import { SectionHeading } from './SectionHeading';
+import { InstallButton } from './InstallButton';
 import { setDark, useTheme } from '../hooks/useTheme';
 import './profile.css';
 
@@ -295,7 +296,7 @@ export function ProfileView(props: ProfileViewProps) {
   const { t } = useTranslation();
   return (
     <main className="jumas-page">
-      <SectionHeading title={t('library.profile')} />
+      <SectionHeading title={t('library.profile')} action={<InstallButton />} />
       <ProfilePanel {...props} />
     </main>
   );

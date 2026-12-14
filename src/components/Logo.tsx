@@ -16,7 +16,7 @@ export const Logo: React.FC<LogoProps> = ({
       <div className="relative group">
         <div className="relative overflow-hidden rounded-2xl">
           <img
-            src="/logo.png"
+            src="/jumas-192.png"
             alt="JUMAS Logo"
             width={size}
             height={size}

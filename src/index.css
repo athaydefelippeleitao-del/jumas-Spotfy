@@ -3,6 +3,7 @@
 @import "./library.css";
 @import "./access.css";
 @import "./sections.css";
+@import "./install.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

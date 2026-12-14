@@ -1,0 +1,124 @@
+.install-button, .install-copy {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 15px;
+  min-height: 42px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  font: 600 14px/1.2 Inter, sans-serif;
+  white-space: nowrap;
+  color: #fff;
+  background: #183650;
+  border: 1px solid #15314b;
+}
+.install-button:hover { background: #264f73; }
+.install-button:disabled { opacity: .65; }
+.install-button .install-short { display: none; }
+.access-top .install-button {
+  margin: 0 auto 0 12px;
+  color: #183650;
+  background: #fffdf7ed;
+  border-color: #d5bd94;
+  box-shadow: 0 3px 10px #68441512;
+}
+.access-top .install-button:hover { background: #fff; }
+.shrine-copy:has(.install-button) h1 { margin-bottom: 13px; }
+.shrine .install-button { margin-bottom: 18px; }
+.jumas-action:empty { display: none; }
+
+.install-guide {
+  margin: auto;
+  padding: 0;
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border-radius: 21px;
+  max-height: calc(100dvh - 32px);
+  width: min(422px, 100% - 32px);
+  max-width: none;
+  box-shadow: 0 22px 70px #081a3066;
+  overscroll-behavior: contain;
+}
+.install-guide::backdrop { background: #0b203994; }
+.install-body { padding: 0 24px 22px; }
+.install-heading {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--paper-rule);
+}
+.install-heading img { border-radius: 12px; flex-shrink: 0; }
+.install-heading h2 {
+  color: var(--navy);
+  font: 600 26px/1.1 var(--book-font);
+  letter-spacing: -.04em;
+}
+.install-heading button {
+  display: grid;
+  place-items: center;
+  margin: 0 -6px 0 auto;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  color: var(--ink-light);
+}
+.install-heading button:hover { background: var(--tint); }
+.install-guide ol { display: grid; margin-block: 22px; gap: 18px; }
+.install-guide li { display: flex; align-items: flex-start; gap: 12px; font-size: 15px; line-height: 1.48; }
+.install-guide li span {
+  flex-shrink: 0;
+  width: 27px;
+  height: 27px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--gold) 11%, transparent);
+  color: var(--gold);
+  font-size: 14px;
+  font-weight: 700;
+}
+.install-guide p {
+  padding-top: 15px;
+  border-top: 1px solid var(--paper-rule);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.install-guide :is(.install-copy, input, .jumas-primary) { width: 100%; margin-top: 14px; }
+.install-guide :is(.install-copy, input) {
+  background: var(--tint);
+  color: var(--navy);
+  border: 1px solid var(--border-color);
+  border-radius: 11px;
+  min-height: 44px;
+}
+.install-guide input { padding-inline: 12px; }
+.install-copy:hover { border-color: var(--gold); }
+@media (max-width:850px) {
+  .access-top .install-button { min-height: 40px; font-size: 13px; padding-inline: 11px; gap: 6px; margin-left: 8px; }
+}
+@media (max-width:560px) {
+  .install-button { min-height: 38px; padding-inline: 12px; font-size: 13px; gap: 6px; }
+  .shrine .install-button { margin-bottom: 15px; }
+  .shrine:has(.install-button)::before {
+    background: linear-gradient(0deg, #fff1d8 17%, transparent 35%),
+      linear-gradient(90deg, #fff2dcf7 0%, #fff2dcbe 35%, transparent 62%),
+      url('/santuario.webp') 65% top / auto 78% no-repeat;
+  }
+}
+@media (max-width:390px) {
+  .access-top .install-button { padding-inline: 8px; gap: 5px; font-size: 12px; }
+  .install-body { padding-inline: 17px; }
+  .install-heading { gap: 8px; }
+  .install-heading img { width: 38px; height: 38px; }
+  .install-heading h2 { font-size: 22px; }
+  .install-guide li { font-size: 14px; gap: 10px; }
+}
+@media (max-width:374px) {
+  .access-top .install-button { margin-left: 6px; }
+  .access-top .install-button span { display: none; }
+  .access-top .install-button .install-short { display: inline; }
+  .access-top img { width: 39px; height: 39px; }
+}

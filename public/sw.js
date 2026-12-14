@@ -2,7 +2,7 @@
 const STATIC_CACHE = 'jumas-static-v2';
 const API_CACHE = 'jumas-api-v3';
 
-const STATIC_ASSETS = ['/manifest.webmanifest', '/logo.png', '/mae-rainha.jpg', '/santuario.webp'];
+const STATIC_ASSETS = ['/manifest.webmanifest', '/jumas-192.png', '/jumas-512.png', '/mae-rainha.jpg', '/santuario.webp'];
 const BUILD_ASSET = /^\/assets\/.+\.(?:m?js|css|woff2?|ttf|webp|png|jpe?g|svg|ico)$/i;
 
 // APIs que devem ser cacheadas para uso offline (somente GET)
@@ -54,7 +54,9 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(networkFirstApi(event));
   } else if (url.pathname.startsWith('/api/')) {
     return;
-  } else if (!url.search && (BUILD_ASSET.test(url.pathname) || STATIC_ASSETS.includes(url.pathname))) {
+  } else if (url.pathname === '/manifest.webmanifest') {
+    event.respondWith(currentManifest(request));
+  } else if (!url.search && (BUILD_ASSET.test(url.pathname) || STATIC_ASSETS.includes(url.pathname) || url.pathname === '/logo.png')) {
     event.respondWith(cacheFirstStatic(event));
   } else if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
     event.respondWith(currentAppShell(event, url));
@@ -109,6 +111,18 @@ async function storeAppShell(response) {
   const offline = extras.split(' ').filter(path => BUILD_ASSET.test(path) && !path.includes('..'));
   await Promise.allSettled(offline.map(path => ensureAsset(cache, path)));
   if (changed) await cache.put('/index.html', response);
+}
+
+async function currentManifest(request) {
+  const cache = await caches.open(STATIC_CACHE).catch(() => null);
+  try {
+    const response = await fetch(request, { cache: 'no-cache' });
+    if (validAsset(response)) {
+      await cache?.put(request, response.clone()).catch(() => {});
+      return response;
+    }
+  } catch { /* o manifesto anterior continua disponível sem rede */ }
+  return (await cache?.match(request)) || Response.error();
 }
 
 async function currentAppShell(event, url) {

@@ -484,5 +484,29 @@
     "back": "Voltar à busca",
     "results": "Resultados",
     "network": "Não foi possível abrir esta seção. Confira sua conexão e tente novamente."
+  },
+  "install": {
+    "button": "Instalar app",
+    "short": "Instalar",
+    "title": "Instalar o JUMAS",
+    "copy": "Copiar link",
+    "copied": "Link copiado",
+    "already": "Já instalou? Procure o ícone JUMAS no seu dispositivo.",
+    "ios1": "Abra o JUMAS no Safari e toque em Compartilhar.",
+    "ios2": "Escolha Adicionar à Tela de Início.",
+    "ios3": "Se aparecer, ative Abrir como App da Web. Toque em Adicionar.",
+    "android1": "Abra o JUMAS no Chrome e toque nos três pontos.",
+    "android2": "Escolha Instalar e criar atalho ou Adicionar à tela inicial.",
+    "android3": "Toque em Instalar e confirme.",
+    "mac1": "Abra o JUMAS no Safari.",
+    "mac2": "No menu Arquivo, escolha Adicionar ao Dock.",
+    "mac3": "Confirme o nome JUMAS e clique em Adicionar.",
+    "edge1": "No Edge, abra o menu de três pontos.",
+    "edge2": "Procure Aplicativos em Mais ferramentas.",
+    "edge3": "Escolha Instalar este site como um aplicativo e confirme.",
+    "chrome1": "Abra o JUMAS no Chrome e clique nos três pontos.",
+    "chrome2": "Selecione Transmitir, salvar e compartilhar.",
+    "chrome3": "Clique em Instalar esta página como um app e confirme.",
+    "close": "Fechar"
   }
 }

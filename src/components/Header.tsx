@@ -28,7 +28,7 @@ export function Header({ section, navigate }: HeaderProps) {
     <header className="site-header">
       <div className="header-inner">
         <button type="button" className="brand" onClick={() => navigate('home')} aria-label={t('library.title')}>
-          <img src="/logo.png" alt="" />
+          <img src="/jumas-192.png" alt="" />
           <span>JUMAS<small>{t('songbook.title')}</small></span>
         </button>
         <nav className="library-nav" aria-label={t('library.nav')}>

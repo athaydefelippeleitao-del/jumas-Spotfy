@@ -42,7 +42,7 @@ export default function App() {
         const res = await fetch('/api/settings/app-icon');
         if (res.ok) {
           const data = await res.json();
-          if (data.url) {
+          if (data.url && data.url !== '/logo.png') {
             let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement;
             if (!link) {
               link = document.createElement('link');
@@ -50,6 +50,7 @@ export default function App() {
               document.getElementsByTagName('head')[0].appendChild(link);
             }
             link.href = data.url;
+            link.removeAttribute('type');
 
             let appleLink = document.querySelector("link[rel~='apple-touch-icon']") as HTMLLinkElement;
             if (!appleLink) {

@@ -69,7 +69,7 @@
   }
   .jumas-titles > span { font-size: 9px; letter-spacing: .085em; gap: 5px; }
   .jumas-titles h1 { font-size: clamp(29px, 8vw, 36px); }
-  .jumas-heading:has(.jumas-action) {
+  .jumas-heading:has(.jumas-action:not(:empty)) {
     flex-direction: column;
     align-items: flex-start;
     justify-content: center;

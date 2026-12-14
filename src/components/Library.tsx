@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, BookOpen, ChevronRight, Crown, Edit2, LayoutGrid, List, Music, Plus, Search, Trash2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { InstallButton } from './InstallButton';
 
 export type Book = { id: string; name: string; image?: string; pdfUrl?: string };
 type Song = { id: string; title: string; number: number; songbookId: string; category: string };
@@ -51,6 +52,7 @@ export function Library({ books, songs, loading, loadingSongs, error, admin,
         <div className="shrine-copy">
           <div className="identity"><Crown size={20} strokeWidth={1.6} />{t('library.identity')}</div>
           <h1>{t('library.title')}</h1>
+          <InstallButton />
           <form role="search" onSubmit={event => { event.preventDefault(); search(); }}
             onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setSuggestionsOpen(false); }}>
             <div className="library-search">

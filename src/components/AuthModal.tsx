@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
 import { OpeningBrand } from './LoadingScreen';
 import { Logo } from './Logo';
+import { InstallButton } from './InstallButton';
 
 interface AuthModalProps {
   image: string;
@@ -133,6 +134,7 @@ export function AuthModal({ image, onClose, resetToken }: AuthModalProps) {
     <main className="access-page" ref={panel}>
       <div className="access-top">
         <Logo showText={false} size={58} />
+        <InstallButton />
         <div className="languages">
           {['pt', 'es'].map(language => (
             <button key={language} type="button" aria-pressed={i18n.resolvedLanguage === language}
