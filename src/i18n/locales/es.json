@@ -507,6 +507,11 @@
     "chrome1": "Abre JUMAS en Chrome y haz clic en los tres puntos.",
     "chrome2": "Selecciona Enviar, guardar y compartir.",
     "chrome3": "Haz clic en Instalar página como aplicación y confirma.",
-    "close": "Cerrar"
+    "close": "Cerrar",
+    "operaWindows1": "Para instalar JUMAS en Windows, haz clic en «Abrir en Microsoft Edge».",
+    "operaWindows2": "Si Opera te pide permiso para abrir Edge, acepta.",
+    "operaWindows3": "En Edge, haz clic en «Instalar app» y confirma con «Instalar».",
+    "openEdge": "Abrir en Microsoft Edge",
+    "edgeFallback": "Si Edge no se abre, copia el enlace y pégalo en la barra de direcciones de Edge o Chrome."
   }
 }

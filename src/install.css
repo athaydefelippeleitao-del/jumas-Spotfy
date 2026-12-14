@@ -87,6 +87,7 @@
   color: var(--text-secondary);
 }
 .install-guide :is(.install-copy, input, .jumas-primary) { width: 100%; margin-top: 14px; }
+.install-guide .install-edge { margin: 0 0 20px; text-decoration: none; }
 .install-guide :is(.install-copy, input) {
   background: var(--tint);
   color: var(--navy);

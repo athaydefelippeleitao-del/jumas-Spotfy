@@ -1,17 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Copy, Download, X } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { requestInstall, useInstall } from '../hooks/useInstall';
-
-function guideForDevice() {
-  const { userAgent, maxTouchPoints } = navigator;
-  if (/iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)) return 'ios';
-  if (/Android/i.test(userAgent)) return 'android';
-  if (/Edg\//.test(userAgent)) return 'edge';
-  if (/Macintosh/.test(userAgent) && !/Chrome\//.test(userAgent)) return 'mac';
-  return 'chrome';
-}
+import { guideForDevice, requestInstall, useInstall } from '../hooks/useInstall';
 
 function Guide({ close, prompt }: { close: () => void; prompt?: () => void }) {
   const { t } = useTranslation();
@@ -20,6 +11,7 @@ function Guide({ close, prompt }: { close: () => void; prompt?: () => void }) {
   const [copied, setCopied] = useState(false);
   const [manual, setManual] = useState(false);
   const platform = guideForDevice();
+  const operaWindows = platform === 'operaWindows';
   // Compartilhe apenas a raiz, nunca parâmetros de conta ou recuperação.
   const url = new URL('/', location.origin).href;
 
@@ -52,7 +44,12 @@ function Guide({ close, prompt }: { close: () => void; prompt?: () => void }) {
             <li key={step}><span aria-hidden>{step}</span>{t(`install.${platform}${step}`)}</li>
           ))}
         </ol>
-        <p>{t('install.already')}</p>
+        {operaWindows && (
+          <a className="jumas-primary install-edge" href="microsoft-edge:https://jumascancioneiro.com/">
+            <ExternalLink size={17} aria-hidden />{t('install.openEdge')}
+          </a>
+        )}
+        <p>{t(operaWindows ? 'install.edgeFallback' : 'install.already')}</p>
         {manual ? (
           <input readOnly aria-label={t('install.copy')} value={url}
             onFocus={e => e.target.select()} onClick={e => e.currentTarget.select()} />
