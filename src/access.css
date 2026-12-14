@@ -17,7 +17,7 @@
   color: var(--access-ink);
 }
 
-.access-page::before {
+.opening::before, .access-page::before {
   content: "";
   position: fixed;
   z-index: -1;
@@ -198,12 +198,12 @@
 .access-feedback[role=alert] { background: #ffede3; color: #903719; }
 
 @media (min-aspect-ratio: 5/2) {
-  .access-page::before { background-position: 65% top; }
+  .opening::before, .access-page::before { background-position: 65% top; }
 }
 
 @media (max-width: 850px), (orientation: portrait) {
   .access-page { padding: 0 18px 24px; }
-  .access-page::before {
+  .opening::before, .access-page::before {
     /* Centraliza a cruz acima da imagem da Mãe Rainha. */
     background-position: calc(69.5% - 19.5vw) top;
   }
@@ -261,7 +261,7 @@
 }
 @media (max-width: 850px) and (min-aspect-ratio: 3/2) {
   .access-page { padding-right: 22vw; }
-  .access-page::before { background-position: 69.5% top; }
+  .opening::before, .access-page::before { background-position: 69.5% top; }
 }
 @media (max-width: 360px) {
   .access-input { gap: 7px; padding-left: 12px; }

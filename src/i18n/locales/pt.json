@@ -121,7 +121,7 @@
     "dark": "Usar tema escuro",
     "songs_one": "{{count}} música",
     "songs_other": "{{count}} músicas",
-    "searchHint": "Músicas, artistas ou livros",
+    "searchHint": "Músicas, artistas ou cancioneiros",
     "again": "Tentar novamente",
     "error": "Não foi possível carregar a biblioteca.",
     "nav": "Navegação principal",
