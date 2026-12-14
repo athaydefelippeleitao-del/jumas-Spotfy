@@ -102,7 +102,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({ base64Url }) => {
           file={base64Url}
           onLoadSuccess={onDocumentLoadSuccess}
           onItemClick={({ pageNumber: destination }) => {
-            if (destination != null && numPages != null && destination >= 1 && destination <= numPages) {
+            if (destination != null && destination >= 1) {
               setPageNumber(destination);
             }
           }}
