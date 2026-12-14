@@ -131,25 +131,24 @@ export function AuthModal({ image, onClose, resetToken }: AuthModalProps) {
 
   return (
     <main className="access-page" ref={panel}>
+      <div className="access-top">
+        <Logo showText={false} size={58} />
+        <div className="languages">
+          {['pt', 'es'].map(language => (
+            <button key={language} type="button" aria-pressed={i18n.resolvedLanguage === language}
+              onClick={() => i18n.changeLanguage(language)}>
+              {language.toUpperCase()}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="access-layout">
-        <div className="access-top">
-          <Logo showText={false} size={58} />
-          <div className="languages">
-            {['pt', 'es'].map(language => (
-              <button key={language} type="button" aria-pressed={i18n.resolvedLanguage === language}
-                onClick={() => i18n.changeLanguage(language)}>
-                {language.toUpperCase()}
-              </button>
-            ))}
-          </div>
-        </div>
-
         <div className="access-brand">
-          <OpeningBrand image={image} />
+          <OpeningBrand image={image} title={authMode === 'login' ? undefined : t(`auth.${screen.title}`)} />
         </div>
 
-        <section className="access-panel" aria-labelledby="access-title">
-          <h2 id="access-title">{t(`auth.${screen.title}`)}</h2>
+        <section className="access-panel" aria-label={t(`auth.${screen.title}`)}>
           {authMode === 'recover' && <p className="access-hint">{t('auth.recoverSubtitle')}</p>}
           {authMode === 'reset' && <p className="access-hint">{t('auth.resetSubtitle')}</p>}
 

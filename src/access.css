@@ -1,12 +1,16 @@
 /* O acesso usa a mesma paisagem e o mesmo retrato da abertura. */
 .access-page {
   --access-ink: #183650;
-  --access-gold: #85591d;
-  --access-muted: #586677;
-  --access-rule: #e2d5ba;
+  --access-gold: #71410e;
+  --access-muted: #394c5e;
+  --access-rule: #99672259;
   position: fixed;
   inset: 0;
   isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: max(125px, 12svh) 18vw 4svh 0;
   overflow: auto;
   overscroll-behavior: contain;
   background: #fff6e3;
@@ -17,27 +21,27 @@
   content: "";
   position: fixed;
   z-index: -1;
-  inset: auto 0 0;
-  height: clamp(340px, 59dvh, 52vw);
-  background: url("/santuario.webp") 65% bottom / cover no-repeat;
-  mask-image: linear-gradient(transparent, #000 19%);
+  inset: 0;
+  /* A torre fica a 69,5% da largura da aquarela. Deixe a porta ao lado do cartão. */
+  background: url("/santuario.webp") calc(69.5% + clamp(-8vw, 310px - 28.5vw, 3vw)) top / cover no-repeat;
   pointer-events: none;
 }
 
 .access-layout {
-  width: min(1180px, 92%);
-  min-height: 100%;
-  margin-inline: auto;
-  padding-block: 94px 64px;
-  position: relative;
-  display: grid;
-  grid-template-columns: 48% 52%;
-  align-items: center;
+  flex: none;
+  width: min(100%, 464px);
+  margin-block: auto;
+  border: 1px solid #fffcf0;
+  border-radius: 22px;
+  background: linear-gradient(150deg, #fffcf3df, #fffcf3bf);
+  backdrop-filter: blur(5px);
+  box-shadow: 0 14px 42px #6036062e, inset 0 0 0 1px #8759221f;
+  animation: panel-arrival .32s ease-out;
 }
 
 .access-top {
   position: absolute;
-  inset: 23px 0 auto;
+  inset: 23px 4% auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -51,20 +55,22 @@
 .access-top .languages button { color: var(--access-muted); }
 .access-top .languages button[aria-pressed=true] { color: #fff; background: var(--access-ink); }
 
-.access-brand {
-  position: absolute;
-  top: max(72px, 11dvh);
-  right: 0;
-  width: 52%;
-  text-align: center;
+.access-brand { text-align: center; }
+.access-brand .medallion {
+  width: clamp(78px, 11svh, 106px);
+  margin-top: clamp(-68px, -6svh, -44px);
 }
-
-.access-brand .medallion { width: clamp(76px, 12dvh, 122px); }
-.access-brand .medallion svg { top: -39px; width: 27px; }
+.access-brand .medallion svg {
+  top: -36px;
+  width: 26px;
+  color: #794709;
+  filter: drop-shadow(0 0 3px white) drop-shadow(0 0 6px #fff8e2);
+}
 .access-brand h1 {
-  font: 600 clamp(35px, 3.9vw, 55px)/1.1 var(--book-font);
-  margin: 23px auto 6px;
+  font: 600 clamp(34px, 5svh, 44px)/1.1 var(--book-font);
+  margin: 24px 8px 6px;
   letter-spacing: -.045em;
+  text-wrap: balance;
 }
 .access-brand p {
   margin: 0;
@@ -75,29 +81,13 @@
   letter-spacing: .14em;
 }
 
-.access-panel {
-  width: min(100%, 448px);
-  justify-self: center;
-  padding: 40px 42px 34px;
-  border: 1px solid #dac7a5;
-  background: #fffdf8fa;
-  border-radius: 22px;
-  box-shadow: 0 18px 55px #70481e17, 0 3px 8px #83521f09;
-  animation: panel-arrival .32s ease-out;
-}
+.access-panel { padding: 0 42px clamp(24px, 3.5svh, 38px); }
 
 @keyframes panel-arrival {
   from { opacity: 0; transform: translateY(9px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
-.access-panel h2 {
-  margin: 0;
-  font: 600 36px/1.13 var(--book-font);
-  letter-spacing: -.04em;
-  text-align: center;
-  text-wrap: balance;
-}
 .access-hint {
   margin: 14px 0 0;
   color: var(--access-muted);
@@ -106,7 +96,7 @@
   line-height: 1.55;
 }
 .access-panel form {
-  margin-top: 28px;
+  margin-top: clamp(23px, 4svh, 35px);
   display: flex;
   flex-direction: column;
   gap: 19px;
@@ -123,8 +113,8 @@
   align-items: center;
   gap: 11px;
   border-radius: 10px;
-  border: 1px solid #d7cebf;
-  background: #fff;
+  border: 1px solid #ad9570a3;
+  background: #fffefa;
   color: #72777b;
   height: 50px;
   padding-left: 15px;
@@ -145,7 +135,7 @@
   border-radius: inherit;
 }
 .access-input input:last-child { padding-right: 14px; }
-.access-input input::placeholder { color: #737a82; font-size: 14px; }
+.access-input input::placeholder { color: #676f79; font-size: 14px; }
 .access-input button {
   align-self: stretch;
   display: grid;
@@ -207,62 +197,76 @@
 }
 .access-feedback[role=alert] { background: #ffede3; color: #903719; }
 
-@media (min-width: 851px) and (max-height: 690px) {
-  .access-layout { padding-block: 76px 24px; }
-  .access-top { top: 12px; }
-  .access-panel { padding-block: 24px; }
-  .access-brand { top: 60px; }
-  .access-brand h1 { font-size: 38px; margin-top: 15px; }
-  .access-page::before { height: 55dvh; background-position: 65% top; }
+@media (min-aspect-ratio: 5/2) {
+  .access-page::before { background-position: 65% top; }
 }
 
-@media (max-width: 850px) {
+@media (max-width: 850px), (orientation: portrait) {
+  .access-page { padding: 0 18px 24px; }
+  .access-page::before {
+    /* Centraliza a cruz acima da imagem da Mãe Rainha. */
+    background-position: calc(69.5% - 19.5vw) top;
+  }
+  /* O espaço para a torre diminui quando o formulário precisa de mais altura. */
+  .access-page::after {
+    content: "";
+    order: -1;
+    flex: 0 1 39svh;
+    min-height: 100px;
+  }
   .access-layout {
-    width: min(100% - 32px, 480px);
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-start;
-    padding-top: clamp(55px, 8dvh, 88px);
-    padding-bottom: max(72px, 10dvh);
+    width: min(100%, 448px);
+    margin-block: 0;
+    backdrop-filter: blur(2px);
   }
-  .access-top { top: 14px; }
+  .access-top { inset: 14px 16px auto; }
   .access-top img { width: 43px; height: 43px; }
-  .access-brand {
-    position: static;
-    width: 100%;
-    margin-bottom: 22px;
+  .access-brand .medallion {
+    width: clamp(60px, 8svh, 82px);
+    margin-top: clamp(-50px, -5svh, -31px);
+    padding: 3px;
   }
-  .access-brand .medallion { width: clamp(60px, 8dvh, 82px); padding: 3px; }
   .access-brand .medallion svg { top: -33px; width: 23px; height: 23px; }
-  .access-brand h1 { font-size: clamp(27px, 7.5vw, 37px); margin: 16px 0 3px; }
+  .access-brand h1 { font-size: clamp(27px, 7.5vw, 37px); margin: 16px 8px 3px; }
   .access-brand p { font-size: clamp(8px, 2.2vw, 10px); letter-spacing: .105em; }
-  .access-page::before { height: min(22dvh, 290px); background-position: 74% top; }
-  .access-panel { padding: 26px clamp(19px, 6vw, 38px) 21px; border-radius: 18px; }
-  .access-panel h2 { font-size: clamp(26px, 7.6vw, 32px); }
-  .access-panel form { margin-top: 21px; gap: 16px; }
+  .access-panel { padding: 0 clamp(19px, 6vw, 38px) 21px; }
+  .access-panel form { margin-top: clamp(15px, 2.8svh, 26px); gap: 16px; }
   .access-field label { font-size: 13px; }
   .access-input { height: 47px; }
   .access-submit { min-height: 47px; }
   .access-forgot { margin-top: -10px; }
   .access-switch { margin-top: 19px; padding-top: 14px; font-size: 13px; }
 }
+@media (max-height: 690px) {
+  .access-page { padding-block: 100px 16px; }
+  .access-top { top: 12px; }
+  .access-brand .medallion { width: 56px; margin-top: -35px; }
+  .access-brand .medallion svg { top: -30px; width: 20px; height: 20px; }
+  .access-brand h1 { font-size: 30px; margin-top: 13px; }
+  .access-panel { padding-bottom: 14px; }
+  .access-panel form { margin-top: 16px; gap: 12px; }
+  .access-field label { margin-bottom: 4px; }
+  .access-input { height: 44px; }
+  .access-forgot { margin-top: -6px; }
+  .access-switch { margin-top: 11px; padding-top: 8px; }
+}
 @media (max-width: 850px) and (max-height: 690px) {
-  .access-layout { padding: 42px 0 45px; }
-  .access-brand { margin-bottom: 15px; }
-  .access-brand .medallion { width: 48px; }
+  .access-page { padding-block: 0 12px; }
+  .access-brand .medallion { width: 48px; margin-top: -31px; }
   .access-brand .medallion svg { top: -29px; width: 18px; }
   .access-brand h1 { margin-top: 11px; font-size: 25px; }
-  .access-panel { padding-block: 16px 10px; }
-  .access-panel form { margin-top: 14px; gap: 10px; }
-  .access-field label { margin-bottom: 4px; }
-  .access-input { height: 43px; }
-  .access-forgot { margin-top: -6px; }
+  .access-panel { padding-bottom: 10px; }
+  .access-panel form { margin-top: 15px; gap: 10px; }
   .access-switch { margin-top: 10px; padding-top: 7px; }
+}
+@media (max-width: 850px) and (min-aspect-ratio: 3/2) {
+  .access-page { padding-right: 22vw; }
+  .access-page::before { background-position: 69.5% top; }
 }
 @media (max-width: 360px) {
   .access-input { gap: 7px; padding-left: 12px; }
   .access-input input::placeholder { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .access-panel { animation: none; }
+  .access-layout { animation: none; }
 }

@@ -21,7 +21,7 @@ export function useOpeningImage() {
   return image;
 }
 
-export function OpeningBrand({ image }: { image: string }) {
+export function OpeningBrand({ image, title }: { image: string; title?: string }) {
   const { t } = useTranslation();
   return (
     <>
@@ -32,7 +32,7 @@ export function OpeningBrand({ image }: { image: string }) {
             if (event.currentTarget.getAttribute('src') !== portrait) event.currentTarget.src = portrait;
           }} />
       </div>
-      <h1>{t('library.title')}</h1>
+      <h1>{title ?? t('library.title')}</h1>
       <p>{t('library.identity')}</p>
     </>
   );
